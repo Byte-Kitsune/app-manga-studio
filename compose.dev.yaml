@@ -1,0 +1,31 @@
+# Development in a container with hot reload: `docker compose -f compose.dev.yaml up --build`
+# The source is bind-mounted, node_modules stay inside the container.
+name: manga-studio-dev
+
+services:
+  dev:
+    build:
+      context: .
+      target: dev
+      args:
+        INSTALL_CLAUDE_CLI: ${INSTALL_CLAUDE_CLI:-true}
+        CLAUDE_CODE_VERSION: ${CLAUDE_CODE_VERSION:-latest}
+    image: manga-studio:dev
+    ports:
+      - "127.0.0.1:${MANGA_STUDIO_PORT:-5173}:5173"
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      PORT: "5173"
+      IN_DOCKER: "1"
+    volumes:
+      - .:/app
+      - /app/node_modules
+      - claude-config:/data/claude
+      # Project, images, settings and API keys
+      - manga-data:/data/app
+
+volumes:
+  claude-config:
+  manga-data:

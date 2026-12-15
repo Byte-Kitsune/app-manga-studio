@@ -1,0 +1,135 @@
+/**
+ * Client for the Manga Studio backend. The project, images, generation settings and API keys
+ * all live on the server; this tab keeps a working copy (see store.tsx).
+ */
+import type { ImageRef, Project } from '../types';
+import { uid } from '../types';
+import type {
+  BackendStatus,
+  GenerateRequest,
+  GenerateResponse,
+  ProjectEnvelope,
+  ProjectEvent,
+  SaveProjectResponse,
+  SettingsResponse,
+  SettingsUpdate,
+} from './llmTypes';
+import { t } from '../i18n';
+
+/** Identifies this tab, so it can ignore change events it caused itself. */
+export const CLIENT_ID = `tab-${uid()}`;
+
+export class ConflictError extends Error {
+  constructor(readonly revision: number) {
+    super('conflict');
+  }
+}
+
+async function request<T>(path: string, init?: RequestInit): Promise<T> {
+  let res: Response;
+  try {
+    res = await fetch(path, init);
+  } catch {
+    throw new Error(t('common.backend.unreachable'));
+  }
+  const data = (await res.json().catch(() => null)) as (T & { error?: string; revision?: number }) | null;
+  if (res.status === 409 && typeof data?.revision === 'number') throw new ConflictError(data.revision);
+  if (!res.ok || !data) {
+    if (res.status === 404 && !data?.error) throw new Error(t('common.backend.missing'));
+    throw new Error(data?.error ?? t('common.backend.httpError', { status: res.status }));
+  }
+  return data;
+}
+
+const json = (method: string, body: unknown): RequestInit => ({
+  method,
+  headers: { 'Content-Type': 'application/json' },
+  body: JSON.stringify(body),
+});
+
+// ---------------------------------------------------------------- project
+
+export const fetchProject = () => request<ProjectEnvelope>('/api/project');
+
+export const saveProject = (project: Project, baseRevision: number) =>
+  request<SaveProjectResponse>('/api/project', json('PUT', { project, baseRevision, clientId: CLIENT_ID }));
+
+/** Subscribes to project changes; returns an unsubscribe function. EventSource reconnects by itself. */
+export function subscribeProjectEvents(onEvent: (e: ProjectEvent) => void, onReconnect: () => void): () => void {
+  const es = new EventSource('/api/events');
+  let opened = false;
+  es.addEventListener('project', (m) => onEvent(JSON.parse((m as MessageEvent<string>).data) as ProjectEvent));
+  es.onopen = () => {
+    // After a reconnect we may have missed events.
+    if (opened) onReconnect();
+    opened = true;
+  };
+  return () => es.close();
+}
+
+// ---------------------------------------------------------------- settings & status
+
+export const fetchSettings = () => request<SettingsResponse>('/api/settings');
+export const updateServerSettings = (update: SettingsUpdate) => request<SettingsResponse>('/api/settings', json('PUT', update));
+
+export async function fetchBackendStatus(): Promise<BackendStatus | null> {
+  try {
+    return await request<BackendStatus>('/api/status');
+  } catch {
+    return null;
+  }
+}
+
+// ---------------------------------------------------------------- images
+
+/** Display URL; falls back to the remote URL for images that could not be stored. */
+export async function imageUrl(img: ImageRef): Promise<string | undefined> {
+  return img.remoteUrl ?? `/api/images/${img.id}`;
+}
+
+const elementCache = new Map<string, Promise<HTMLImageElement | null>>();
+
+/** Loads an image as an HTMLImageElement (for canvas rendering). */
+export function imageElement(img: ImageRef): Promise<HTMLImageElement | null> {
+  let p = elementCache.get(img.id);
+  if (!p) {
+    p = imageUrl(img).then(
+      (url) =>
+        new Promise<HTMLImageElement | null>((resolve) => {
+          if (!url) return resolve(null);
+          const el = new Image();
+          el.crossOrigin = 'anonymous';
+          el.onload = () => resolve(el);
+          el.onerror = () => resolve(null);
+          el.src = url;
+        }),
+    );
+    elementCache.set(img.id, p);
+  }
+  return p;
+}
+
+/** Uploads a user-provided image and returns its reference (not yet attached to anything). */
+export async function uploadImage(file: File, note: string): Promise<ImageRef> {
+  const ref: ImageRef = { id: uid(), createdAt: Date.now(), prompt: t('lib.fal.uploaded'), note };
+  await request(`/api/images/${ref.id}`, { method: 'PUT', headers: { 'Content-Type': file.type || 'image/png' }, body: file });
+  return ref;
+}
+
+// ---------------------------------------------------------------- generation & backup
+
+export const generateOnServer = (req: GenerateRequest) =>
+  request<GenerateResponse>('/api/generate', json('POST', { ...req, clientId: CLIENT_ID }));
+
+export function downloadBackup(): void {
+  const a = document.createElement('a');
+  a.href = '/api/backup';
+  a.click();
+}
+
+export const importBackupFile = (file: File) =>
+  request<{ revision: number }>(`/api/backup?clientId=${encodeURIComponent(CLIENT_ID)}`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/zip' },
+    body: file,
+  });

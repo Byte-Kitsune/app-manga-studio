@@ -1,0 +1,8 @@
+import type { GenerationSettings } from '../types';
+
+const RES_MULT: Record<string, number> = { '0.5K': 0.75, '1K': 1, '2K': 1.5 };
+
+/** Estimated USD for `n` images with the current image settings. */
+export function estimateImageCost(settings: GenerationSettings, n: number): number {
+  return settings.costPerImage * (RES_MULT[settings.resolution] ?? 1) * n;
+}

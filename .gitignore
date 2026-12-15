@@ -1,0 +1,17 @@
+node_modules/
+dist/
+*.tsbuildinfo
+.env
+.env.local
+npm-debug.log*
+.DS_Store
+
+# IDE
+.idea/
+.vscode/
+
+# Lokale Übergabe-Unterlagen (nicht fürs öffentliche Repo)
+Manga Studio Handoff.md
+Manga Studio.zip
+data/
+dist-server/

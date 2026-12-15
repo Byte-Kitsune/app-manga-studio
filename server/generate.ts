@@ -1,0 +1,48 @@
+/**
+ * Image generation shared by the app (`POST /api/generate`) and the MCP tools.
+ * The project is read at the start and the results are attached to the *latest* project at the end,
+ * so edits made during the (long) model call are not lost.
+ */
+import type { GenerateRequest, GenerateResponse, GenerateTarget } from '../src/lib/llmTypes.ts';
+import { attachImages, buildImageJob } from '../src/lib/imageJobs.ts';
+import { LOCALES, setLocale, type Locale } from '../src/i18n/index.ts';
+import { HttpError } from './errors.ts';
+import { runImageJob } from './fal.ts';
+import { getSettings, mutateProject, requireProject } from './storage.ts';
+
+function pickTarget(req: GenerateRequest): GenerateTarget {
+  switch (req.kind) {
+    case 'character':
+      return { kind: 'character', characterId: req.characterId };
+    case 'world':
+      return { kind: 'world', worldId: req.worldId };
+    case 'panel':
+      return { kind: 'panel', chapterId: req.chapterId, panelId: req.panelId };
+    default:
+      throw new HttpError(400, 'Unknown generation target.');
+  }
+}
+
+export async function generateImages(req: GenerateRequest, source: string): Promise<GenerateResponse> {
+  const target = pickTarget(req);
+  const project = await requireProject();
+  // Notes and cost labels are user-facing; build them in the caller's UI language.
+  setLocale(req.locale && req.locale in LOCALES ? (req.locale as Locale) : 'en');
+  let job;
+  try {
+    job = buildImageJob(project, target, req.refineInstruction?.trim() || undefined);
+  } catch (e) {
+    throw new HttpError(400, e instanceof Error ? e.message : String(e));
+  }
+
+  const settings = await getSettings();
+  const { images, cost } = await runImageJob(job, req.numImages ?? 1, settings);
+
+  const { revision, result: attached } = await mutateProject((d) => {
+    const ok = attachImages(d, target, images);
+    if (ok && cost) d.costs.push({ at: Date.now(), kind: 'image', usd: cost, label: job.costLabel });
+    return ok;
+  }, source);
+  if (!attached) throw new HttpError(409, 'The target was deleted while the image was being generated.');
+  return { images, cost, revision };
+}

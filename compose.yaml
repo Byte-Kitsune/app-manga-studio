@@ -1,0 +1,32 @@
+# Manga Studio – start: `docker compose up -d --build`, then open http://localhost:5173
+# Configuration via .env (template: .env.example).
+name: manga-studio
+
+services:
+  app:
+    build:
+      context: .
+      target: runtime
+      args:
+        INSTALL_CLAUDE_CLI: ${INSTALL_CLAUDE_CLI:-true}
+        CLAUDE_CODE_VERSION: ${CLAUDE_CODE_VERSION:-latest}
+    image: manga-studio:local
+    # Bound to localhost only: the API uses your Claude login or API key.
+    ports:
+      - "127.0.0.1:${MANGA_STUDIO_PORT:-5173}:5173"
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      PORT: "5173"
+      HOST: "0.0.0.0"
+    volumes:
+      # Claude CLI login (if you log in via `docker compose exec app claude` instead of a token)
+      - claude-config:/data/claude
+      # Project, images, settings and API keys
+      - manga-data:/data/app
+    restart: unless-stopped
+
+volumes:
+  claude-config:
+  manga-data:

@@ -1,0 +1,47 @@
+{
+  "name": "manga-studio",
+  "version": "0.1.0",
+  "description": "Black-and-white manga studio: develop story, characters, world and chapters with AI, draw consistent panels and export finished pages.",
+  "license": "PolyForm-Noncommercial-1.0.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22.18"
+  },
+  "scripts": {
+    "dev": "vite",
+    "typecheck": "tsc -p tsconfig.json && tsc -p tsconfig.server.json",
+    "build": "npm run typecheck && vite build && npm run build:server",
+    "build:server": "esbuild server/index.ts --bundle --platform=node --format=esm --target=node22 --packages=external --outfile=dist-server/index.js --log-level=warning",
+    "start": "node dist-server/index.js",
+    "preview": "vite preview",
+    "docker:up": "docker compose up -d --build",
+    "docker:down": "docker compose down",
+    "docker:logs": "docker compose logs -f",
+    "docker:dev": "docker compose -f compose.dev.yaml up --build"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.21.0",
+    "@fal-ai/client": "^1.6.0",
+    "@modelcontextprotocol/sdk": "^1.32.2",
+    "immer": "^10.1.1",
+    "jszip": "^3.10.1",
+    "sirv": "^3.0.2",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@fontsource/bangers": "^5.3.1",
+    "@fontsource/comic-neue": "^5.3.1",
+    "@fontsource/jetbrains-mono": "^5.3.1",
+    "@fontsource/space-grotesk": "^5.3.1",
+    "@types/node": "^26.6.12",
+    "@types/react": "^18.3.12",
+    "@types/react-dom": "^18.3.1",
+    "@vitejs/plugin-react": "^4.3.4",
+    "esbuild": "^0.28.2",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1",
+    "typescript": "^5.9.3",
+    "vite": "^6.0.0"
+  }
+}

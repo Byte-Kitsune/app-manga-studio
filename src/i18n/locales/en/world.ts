@@ -1,0 +1,38 @@
+export const world = {
+  title: 'World',
+  add: '+ Entry',
+  defaultName: 'New entry',
+  allKinds: 'All kinds',
+  emptyList: 'Locations, factions, artifacts, magic systems…',
+  noneSelected: 'No entry selected.',
+  editor: {
+    delete: 'Delete',
+    confirmDelete: 'Really delete “{name}”?',
+  },
+  fields: {
+    name: 'Name',
+    kind: 'Kind',
+    description: 'Description',
+    descriptionHint: 'facts, history, rules – sent to the story AI',
+    visual: 'Appearance',
+    visualHint: 'goes into image prompts',
+  },
+  draft: {
+    label: 'Flesh out with AI',
+    button: 'Flesh out with AI',
+    job: 'Flesh out “{name}”',
+    cost: 'Flesh out world entry: {name}',
+  },
+  image: {
+    title: 'Reference image',
+    empty: 'A reference image keeps locations and objects looking the same across panels.',
+    noImage: 'Lore and rule entries have no image – they are sent to the story AI as knowledge.',
+    generate: 'Generate',
+    upload: 'Upload',
+    job: 'Reference image “{name}”',
+    cost: 'World reference: {name}',
+    note: 'Reference',
+    enlarge: 'Enlarge',
+    remove: 'Remove',
+  },
+};

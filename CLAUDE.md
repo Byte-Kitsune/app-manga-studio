@@ -1,0 +1,25 @@
+# Manga Studio – notes for Claude Code
+
+Public, source-available repo (Byte Kitsune), license PolyForm Noncommercial 1.0.0. Personal tool: no outside contributions are merged. Everything – code, comments, commit messages, docs – is in **English**.
+
+## Commands
+
+- `npm run dev` – Vite dev server incl. backend API (`/api/*` via plugin in `vite.config.ts`)
+- `npm run typecheck` – app (`tsconfig.json`) and server (`tsconfig.server.json`)
+- `npm run build` / `npm start` – production build (Vite + esbuild bundle of `server/` to `dist-server/`) / Node server
+- `docker compose up -d --build` – production container; `compose.dev.yaml` for hot reload
+
+## Conventions
+
+- **No hard-coded UI strings.** Use `t('namespace.key')` from `src/i18n`. Add the English text to `src/i18n/locales/en/<ns>.ts` and the German one to `locales/de/<ns>.ts` (same shape; tsc enforces it). Labels for code-defined IDs go through `src/i18n/labels.ts`.
+- **Prompts to models stay English** (`src/lib/prompts.ts`) and must not depend on the UI language. The story's own language is `project.story.language`.
+- **Architecture:** the server owns all data (`server/storage.ts`, `$DATA_DIR`). The app keeps a working copy and syncs with revisions + SSE (`src/store.tsx`); concurrent changes are merged with `src/lib/merge.ts`. Server-side changes go through `mutateProject()` so the app updates live.
+- **Shared code** in `src/lib` (prompts, imageJobs, sanitize, layouts, migrate, i18n) is used by the app *and* the server – keep it free of browser-only APIs at import time.
+- **MCP tools** live in `server/mcp.ts`. When adding app features that Claude should use, add a tool there too.
+- Data model changes: bump `Project.version` and add a step to `src/lib/migrate.ts` (applied when the server loads the project and on backup import).
+- Image models must never render text: speech bubbles and SFX are drawn by `src/lib/render.ts`.
+- Brand colors live as CSS variables at the top of `src/styles.css`.
+
+## Claude CLI backend
+
+`server/claudeCli.ts` runs `claude -p --output-format json --system-prompt-file … --tools "" --safe-mode --strict-mcp-config --no-session-persistence --max-turns 1` in an empty temp dir, prompt via stdin. Never use `--bare` (it ignores OAuth/subscription login). Note that `--safe-mode` also disables MCP servers. `ANTHROPIC_API_KEY` is stripped from its env on purpose.
