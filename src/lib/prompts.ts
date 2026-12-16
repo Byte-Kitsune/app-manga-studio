@@ -272,7 +272,7 @@ Response format: { "name": "", "description": "", "visual": "" }`;
 // ---------------------------------------------------------------- Image prompts
 
 const BW_RULES =
-  'Strictly black-and-white manga ink artwork. No color at all. No text, no letters, no speech bubbles, no captions, no watermark, no signature.';
+  'Strictly black-and-white manga ink artwork. No color at all. No text of any kind: no letters, names, titles, labels, notes, captions, speech bubbles, watermark or signature.';
 
 /** Reference image numbers (1-based) of the style references, if any. */
 export interface StyleRefs {
@@ -293,13 +293,14 @@ export function styleRefImages(p: Project): ImageRef[] {
 
 export function characterSheetPrompt(p: Project, c: Character, look: CharacterLook, baseRef: number | null, style: StyleRefs | null): string {
   const variant = look.variant
-    ? `This is the "${look.variant.name}" version of the character.${baseRef ? ` Reference image ${baseRef} shows the same character in their base look: keep their identity (face, eyes, hairstyle, distinguishing marks) recognisable and change only what the description below says.` : ''}`
+    ? `This is the "${look.variant.name}" version of the character.${baseRef ? ` Reference image ${baseRef} shows the same character in their base look: keep their identity (face, eyes, distinguishing marks) recognisable and change only what the description below says. Redraw every view – including all four head close-ups – for this version (age, hairstyle, outfit); do not copy any part of the reference unchanged.` : ''}`
     : '';
   return `Character reference sheet (model sheet) for a black-and-white Japanese manga.
 Art style: ${p.story.artStyle}.
 Character: ${c.name}. ${variant}
 Appearance: ${look.appearance}. Outfit: ${look.outfit}. Personality (show it in the expressions): ${c.personality}.
-Layout: a full-body turnaround with front view, three-quarter view, side profile and back view standing side by side, plus a row of four head close-ups with different expressions (neutral, happy, angry, surprised). Plain white background. Identical proportions, face and outfit in every view.
+Layout: a full-body turnaround with front view, three-quarter view, side profile and back view standing side by side, plus a row of exactly four head close-ups with different expressions (neutral, happy, angry, surprised). Plain white background. Identical proportions, face and outfit in every view.
+The sheet contains drawings only – do not write the character's name or any description, notes or labels on it.
 ${styleRule(style)}
 ${BW_RULES}`;
 }
