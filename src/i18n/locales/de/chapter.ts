@@ -97,6 +97,8 @@ export const chapter: Messages['chapter'] = {
     baseLook: 'Basis',
     noVariantImage: '(noch kein Bild)',
     system: {
+      light: 'Hell',
+      dark: 'Dunkel',
       noStatus: '– kein Status –',
       full: 'Volle Ansicht (inkl. versteckter Felder)',
       fullTitle: 'Zeigt auch versteckte Felder – z. B. was nur Worldsight enthüllt',

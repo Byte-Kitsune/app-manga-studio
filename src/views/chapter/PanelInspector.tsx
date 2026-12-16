@@ -276,6 +276,10 @@ function SystemFields({ d, onChange }: { d: Dialogue; onChange: (s: NonNullable<
     <div className="system-fields">
       <div className="row tight">
         <input value={sys.title} onChange={(e) => onChange({ ...sys, title: e.target.value })} placeholder="STATUS" list="system-titles" />
+        <select value={sys.style ?? 'light'} onChange={(e) => onChange({ ...sys, style: e.target.value === 'dark' ? 'dark' : undefined })}>
+          <option value="light">{t('chapter.inspector.system.light')}</option>
+          <option value="dark">{t('chapter.inspector.system.dark')}</option>
+        </select>
         <datalist id="system-titles">
           {['STATUS', 'NEW SKILL', 'LEVEL UP', 'QUEST', 'APPRAISAL', 'SYSTEM'].map((x) => (
             <option key={x} value={x} />

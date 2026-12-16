@@ -7,6 +7,8 @@ export interface RawDialogue {
   text?: string;
   /** kind "system": window header */
   title?: string;
+  /** kind "system": "light" | "dark" */
+  style?: string;
   /** kind "system": show a status snapshot */
   status?: { characterId?: string; snapshotId?: string; full?: boolean } | null;
 }
@@ -63,6 +65,7 @@ export function cleanVariantIds(p: Project, raw: unknown, characterIds: ID[], wo
 
 function cleanSystem(p: Project, d: RawDialogue): SystemWindow {
   const sys: SystemWindow = { title: String(d.title ?? '').trim() || 'STATUS' };
+  if (d.style === 'dark') sys.style = 'dark';
   const st = d.status;
   if (st?.characterId && st.snapshotId) {
     const c = p.characters.find((x) => x.id === st.characterId);

@@ -95,6 +95,8 @@ export const chapter = {
     baseLook: 'Base',
     noVariantImage: '(no image yet)',
     system: {
+      light: 'Light',
+      dark: 'Dark',
       noStatus: '– no status –',
       full: 'Full view (incl. hidden fields)',
       fullTitle: 'Shows hidden fields too – e.g. what only Worldsight reveals',

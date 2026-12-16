@@ -43,8 +43,9 @@ export async function ensureFonts(): Promise<void> {
     await Promise.all([
       document.fonts.load('700 24px "Comic Neue"'),
       document.fonts.load('48px "Bangers"'),
-      document.fonts.load('600 20px "JetBrains Mono"'),
-      document.fonts.load('400 20px "JetBrains Mono"'),
+      document.fonts.load('700 22px "Cinzel"'),
+      document.fonts.load('500 19px "Space Grotesk"'),
+      document.fonts.load('700 19px "Space Grotesk"'),
     ]);
   } catch {
     /* fall back to the default font */
@@ -172,7 +173,8 @@ function drawBubble(
 
 // ---------------------------------------------------------------- system windows
 
-const SYS_FONT = '"JetBrains Mono", "DejaVu Sans Mono", monospace';
+const SYS_TITLE_FONT = '"Cinzel", "Times New Roman", serif';
+const SYS_BODY_FONT = '"Space Grotesk", "DejaVu Sans", sans-serif';
 
 type SysLine =
   | { type: 'group'; text: string }
@@ -189,7 +191,7 @@ function systemLines(project: Project, d: Dialogue): SysLine[] {
   const found = ref && findSnapshot(project, ref.characterId, ref.snapshotId);
   if (found) {
     for (const g of statusGroups(found.s, ref!.full)) {
-      if (g.group.trim()) lines.push({ type: 'group', text: g.group.trim().toUpperCase() });
+      if (g.group.trim()) lines.push({ type: 'group', text: g.group.trim() });
       if (isInlineGroup(g.fields.map((f) => f.label.trim()))) {
         lines.push({ type: 'inline', items: g.fields.map((f) => ({ label: f.label.trim(), value: f.value.trim(), hidden: f.hidden })) });
       } else {
@@ -202,9 +204,68 @@ function systemLines(project: Project, d: Dialogue): SysLine[] {
   return lines;
 }
 
+interface SysPalette {
+  fill: string;
+  ink: string;
+  soft: string;
+  glow: string;
+}
+
+const SYS_PALETTES: Record<'light' | 'dark', SysPalette> = {
+  // Semi-transparent, so the artwork shows through; the halo keeps it readable on busy ink.
+  light: { fill: 'rgba(255,255,255,0.78)', ink: '#0b0b0b', soft: 'rgba(0,0,0,0.42)', glow: 'rgba(255,255,255,0.95)' },
+  dark: { fill: 'rgba(12,12,18,0.72)', ink: '#ffffff', soft: 'rgba(255,255,255,0.5)', glow: 'rgba(0,0,0,0.6)' },
+};
+
+function roundRectPath(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number) {
+  ctx.beginPath();
+  ctx.moveTo(x + r, y);
+  ctx.arcTo(x + w, y, x + w, y + h, r);
+  ctx.arcTo(x + w, y + h, x, y + h, r);
+  ctx.arcTo(x, y + h, x, y, r);
+  ctx.arcTo(x, y, x + w, y, r);
+  ctx.closePath();
+}
+
+function diamond(ctx: CanvasRenderingContext2D, cx: number, cy: number, r: number, filled = true) {
+  ctx.beginPath();
+  ctx.moveTo(cx, cy - r);
+  ctx.lineTo(cx + r, cy);
+  ctx.lineTo(cx, cy + r);
+  ctx.lineTo(cx - r, cy);
+  ctx.closePath();
+  if (filled) ctx.fill();
+  else ctx.stroke();
+}
+
+/** A scroll that runs along the x axis from the corner and curls back inwards. */
+function curl(ctx: CanvasRenderingContext2D, len: number) {
+  ctx.beginPath();
+  ctx.moveTo(13, 6);
+  ctx.lineTo(len - 9, 6);
+  ctx.bezierCurveTo(len - 1, 6, len + 1, 15, len - 6, 15);
+  ctx.bezierCurveTo(len - 11, 15, len - 12, 9.5, len - 7.5, 9.8);
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.arc(len - 6.5, 12.2, 1.4, 0, Math.PI * 2);
+  ctx.fill();
+}
+
+/** Filigree for the top-left corner; other corners are mirrored with transforms. */
+function cornerOrnament(ctx: CanvasRenderingContext2D, len: number) {
+  diamond(ctx, 6, 6, 5.5);
+  ctx.lineWidth = 1.4;
+  curl(ctx, len);
+  ctx.save();
+  ctx.transform(0, 1, 1, 0, 0, 0); // mirror across the diagonal: same scroll down the left edge
+  curl(ctx, len * 0.7);
+  ctx.restore();
+}
+
 /**
- * Game-UI window: black title bar, white body with a double frame and corner marks.
- * Hidden status fields (only in the "full" view) are marked with ◆.
+ * Fantasy-style system window: semi-transparent body with a soft halo, double frame,
+ * filigree corners, a title flanked by ornamental rules and dotted leaders between labels
+ * and values. Hidden status fields (only in the "full" view) are marked with ◆.
  */
 function drawSystemWindow(
   ctx: CanvasRenderingContext2D,
@@ -215,113 +276,214 @@ function drawSystemWindow(
   rect: PxRect,
   clamp: boolean,
 ): { cx: number; cy: number; rx: number; ry: number } {
+  const pal = SYS_PALETTES[d.system?.style === 'dark' ? 'dark' : 'light'];
   const fs = 19;
-  const lh = fs * 1.42;
-  const pad = 18;
-  const maxW = Math.max(220, Math.min(rect.w * 0.8, 460)) - pad * 2;
-  const font = (weight: number, size = fs) => `${weight} ${size}px ${SYS_FONT}`;
-  const title = (d.system?.title || 'STATUS').toUpperCase();
+  const lh = fs * 1.5;
+  const padX = 30;
+  const maxW = Math.max(240, Math.min(rect.w * 0.82, 480)) - padX * 2;
+  const body = (weight: number, size = fs) => `${weight} ${size}px ${SYS_BODY_FONT}`;
+  const head = (weight: number, size: number) => `${weight} ${size}px ${SYS_TITLE_FONT}`;
+  const title = (d.system?.title || 'Status').trim();
+  const titleFs = 22;
+  const groupFs = 14;
 
-  // Lay out the body into rows of [left, right] text.
-  type Row = { left: string; right?: string; kind: 'group' | 'pair' | 'text'; hidden?: boolean };
+  // ---- layout
+  type Row =
+    | { kind: 'group'; text: string }
+    | { kind: 'pair'; label: string; value: string; hidden: boolean }
+    | { kind: 'grid'; cells: string[]; colW: number }
+    | { kind: 'text'; text: string };
   const rows: Row[] = [];
-  ctx.font = font(400);
+  const widths: number[] = [];
   for (const l of systemLines(project, d)) {
-    if (l.type === 'group') rows.push({ left: l.text, kind: 'group' });
-    else if (l.type === 'pair') rows.push({ left: `${l.hidden ? '◆ ' : ''}${l.label}`, right: l.value, kind: 'pair', hidden: l.hidden });
-    else if (l.type === 'text') wrap(ctx, l.text, maxW).forEach((w) => rows.push({ left: w, kind: 'text' }));
-    else {
-      // Inline attributes: as many "STR 4" cells per row as fit, in aligned columns (monospace font).
+    if (l.type === 'group') {
+      ctx.font = head(700, groupFs);
+      rows.push({ kind: 'group', text: l.text.toUpperCase() });
+      widths.push(ctx.measureText(l.text.toUpperCase()).width + 40);
+    } else if (l.type === 'pair') {
+      const label = `${l.hidden ? '◆ ' : ''}${l.label}`;
+      ctx.font = body(500);
+      const lw = ctx.measureText(label).width;
+      ctx.font = body(700);
+      rows.push({ kind: 'pair', label, value: l.value, hidden: l.hidden });
+      widths.push(lw + ctx.measureText(l.value).width + (l.value ? 36 : 0));
+    } else if (l.type === 'text') {
+      ctx.font = body(500);
+      for (const w of wrap(ctx, l.text, maxW)) {
+        rows.push({ kind: 'text', text: w });
+        widths.push(ctx.measureText(w).width);
+      }
+    } else {
+      ctx.font = body(500);
       const cells = l.items.map((it) => `${it.hidden ? '◆' : ''}${it.label} ${it.value}`);
-      const col = Math.max(...cells.map((c) => c.length)) + 2;
-      const maxPerRow = Math.max(1, Math.floor((maxW / ctx.measureText('0').width + 2) / col));
+      const colW = Math.max(...cells.map((c) => ctx.measureText(c).width)) + fs;
+      const maxPerRow = Math.max(1, Math.floor((maxW + fs) / colW));
       // Balance the rows (7 attributes → 4 + 3 instead of 5 + 2).
       const perRow = Math.ceil(cells.length / Math.ceil(cells.length / maxPerRow));
       for (let i = 0; i < cells.length; i += perRow) {
-        const slice = cells.slice(i, i + perRow);
-        rows.push({ left: slice.map((c, k) => (k < slice.length - 1 ? c.padEnd(col) : c)).join(''), kind: 'text' });
+        rows.push({ kind: 'grid', cells: cells.slice(i, i + perRow), colW });
+        widths.push(perRow * colW - fs);
       }
     }
   }
-
-  const rowW = (r: Row) => {
-    ctx.font = font(r.kind === 'group' ? 600 : 400, r.kind === 'group' ? fs * 0.78 : fs);
-    return ctx.measureText(r.left).width + (r.right ? ctx.measureText(r.right).width + fs * 1.5 : 0);
-  };
-  ctx.font = font(600, fs * 0.92);
-  const titleW = ctx.measureText(title).width + fs * 2;
-  const innerW = Math.min(maxW, Math.max(titleW, ...rows.map(rowW), 160));
-  const w = innerW + pad * 2;
-  const headH = fs * 1.75;
-  const bodyH = rows.reduce((n, r) => n + (r.kind === 'group' ? lh * 0.95 : lh), 0);
-  const h = headH + (rows.length ? bodyH + pad * 1.2 : pad * 0.4);
+  ctx.font = head(700, titleFs);
+  const titleW = ctx.measureText(title.toUpperCase()).width + title.length * 1.5;
+  const innerW = Math.min(maxW, Math.max(titleW + 70, ...widths, 190));
+  const w = innerW + padX * 2;
+  const headH = titleFs * 2.3;
+  const rowH = (r: Row) => (r.kind === 'group' ? lh * 1.05 : lh);
+  const bodyH = rows.reduce((n, r) => n + rowH(r), 0);
+  const h = headH + (rows.length ? bodyH + 24 : 6);
 
   let rx = w / 2;
   let ry = h / 2;
   if (clamp) {
-    cx = Math.min(Math.max(cx, rect.x + rx + 10), rect.x + rect.w - rx - 10);
-    cy = Math.min(Math.max(cy, rect.y + ry + 10), rect.y + rect.h - ry - 10);
+    cx = Math.min(Math.max(cx, rect.x + rx + 12), rect.x + rect.w - rx - 12);
+    cy = Math.min(Math.max(cy, rect.y + ry + 12), rect.y + rect.h - ry - 12);
   }
   const x = cx - rx;
   const y = cy - ry;
 
-  // Frame
   ctx.save();
-  ctx.fillStyle = 'rgba(255,255,255,0.96)';
-  ctx.fillRect(x, y, w, h);
-  ctx.lineWidth = 4;
-  ctx.strokeStyle = '#000';
-  ctx.strokeRect(x, y, w, h);
-  ctx.lineWidth = 1.5;
-  ctx.strokeRect(x + 6, y + headH + 5, w - 12, h - headH - 11);
-  // Title bar
-  ctx.fillStyle = '#000';
-  ctx.fillRect(x, y, w, headH);
-  ctx.fillStyle = '#fff';
-  ctx.font = font(600, fs * 0.92);
-  ctx.textAlign = 'left';
-  ctx.textBaseline = 'middle';
-  ctx.fillText(title, x + pad, y + headH / 2 + 1);
-  // Corner marks
-  ctx.fillStyle = '#000';
-  const m = 9;
-  for (const [px, py] of [
-    [x - m / 2, y + h - m / 2],
-    [x + w - m / 2, y + h - m / 2],
-  ])
-    ctx.fillRect(px, py, m, m);
-  ctx.fillStyle = '#fff';
-  ctx.fillRect(x + w - pad - 8, y + headH / 2 - 4, 8, 8);
+  // ---- body with halo
+  ctx.shadowColor = pal.glow;
+  ctx.shadowBlur = 16;
+  roundRectPath(ctx, x, y, w, h, 7);
+  ctx.fillStyle = pal.fill;
+  ctx.fill();
+  ctx.shadowBlur = 0;
+  ctx.shadowColor = 'transparent';
 
-  // Body
-  let ty = y + headH + pad * 0.6;
+  // ---- double frame
+  ctx.strokeStyle = pal.ink;
+  ctx.fillStyle = pal.ink;
+  ctx.lineWidth = 2.2;
+  roundRectPath(ctx, x, y, w, h, 7);
+  ctx.stroke();
+  ctx.lineWidth = 0.9;
+  roundRectPath(ctx, x + 5, y + 5, w - 10, h - 10, 4);
+  ctx.stroke();
+
+  // ---- corner filigree
+  const len = Math.min(54, w * 0.16);
+  for (const [sx, sy, ox, oy] of [
+    [1, 1, x, y],
+    [-1, 1, x + w, y],
+    [1, -1, x, y + h],
+    [-1, -1, x + w, y + h],
+  ]) {
+    ctx.save();
+    ctx.translate(ox, oy);
+    ctx.scale(sx, sy);
+    cornerOrnament(ctx, len);
+    ctx.restore();
+  }
+
+  // ---- title with flanking rules
+  const ty = y + headH * 0.52;
+  ctx.font = head(700, titleFs);
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  if ('letterSpacing' in ctx) (ctx as CanvasRenderingContext2D & { letterSpacing: string }).letterSpacing = '1.5px';
+  ctx.fillText(title.toUpperCase(), cx, ty + 1);
+  if ('letterSpacing' in ctx) (ctx as CanvasRenderingContext2D & { letterSpacing: string }).letterSpacing = '0px';
+  const gap = titleW / 2 + 14;
+  const ruleEnd = x + padX + len * 0.55;
+  if (cx - gap - 10 > ruleEnd) {
+    ctx.lineWidth = 1.2;
+    for (const dir of [-1, 1]) {
+      const inner = cx + dir * gap;
+      const outer = dir < 0 ? ruleEnd : x + w - (ruleEnd - x);
+      ctx.beginPath();
+      ctx.moveTo(inner + dir * 8, ty);
+      ctx.lineTo(outer, ty);
+      ctx.stroke();
+      diamond(ctx, inner, ty, 3.6);
+      diamond(ctx, outer, ty, 2.2);
+    }
+  }
+  // divider under the title
+  ctx.lineWidth = 0.8;
+  ctx.strokeStyle = pal.soft;
+  ctx.beginPath();
+  ctx.moveTo(x + padX, y + headH - 2);
+  ctx.lineTo(x + w - padX, y + headH - 2);
+  ctx.stroke();
+  ctx.strokeStyle = pal.ink;
+  diamond(ctx, cx, y + headH - 2, 3);
+
+  // ---- body rows
+  let ry0 = y + headH + 10;
+  const left = x + padX;
+  const right = x + w - padX;
   for (const r of rows) {
-    const rh = r.kind === 'group' ? lh * 0.95 : lh;
-    const mid = ty + rh / 2;
+    const mid = ry0 + rowH(r) / 2;
     ctx.textBaseline = 'middle';
     if (r.kind === 'group') {
-      ctx.font = font(600, fs * 0.78);
-      ctx.fillStyle = '#000';
+      ctx.font = head(700, groupFs);
       ctx.textAlign = 'left';
-      ctx.fillText(r.left, x + pad, mid + 2);
-      const tw = ctx.measureText(r.left).width;
-      ctx.lineWidth = 1;
+      ctx.fillText(r.text, left, mid + 3);
+      const tw = ctx.measureText(r.text).width;
+      ctx.lineWidth = 0.8;
+      ctx.strokeStyle = pal.soft;
       ctx.beginPath();
-      ctx.moveTo(x + pad + tw + 8, mid + 2);
-      ctx.lineTo(x + w - pad, mid + 2);
+      ctx.moveTo(left + tw + 10, mid + 3);
+      ctx.lineTo(right - 8, mid + 3);
       ctx.stroke();
-    } else {
-      ctx.font = font(400);
-      ctx.fillStyle = '#000';
+      ctx.strokeStyle = pal.ink;
+      diamond(ctx, right - 4, mid + 3, 2.4);
+    } else if (r.kind === 'pair') {
+      ctx.font = body(500);
       ctx.textAlign = 'left';
-      ctx.fillText(r.left, x + pad, mid);
-      if (r.right) {
-        ctx.font = font(600);
+      ctx.fillText(r.label, left, mid);
+      const lw = ctx.measureText(r.label).width;
+      if (r.value) {
+        ctx.font = body(700);
         ctx.textAlign = 'right';
-        ctx.fillText(r.right, x + w - pad, mid);
+        ctx.fillText(r.value, right, mid);
+        const vw = ctx.measureText(r.value).width;
+        // dotted leader
+        ctx.save();
+        ctx.strokeStyle = pal.soft;
+        ctx.lineWidth = 1.2;
+        ctx.setLineDash([1.2, 4.5]);
+        ctx.beginPath();
+        ctx.moveTo(left + lw + 8, mid + 5);
+        ctx.lineTo(right - vw - 8, mid + 5);
+        ctx.stroke();
+        ctx.restore();
       }
+    } else if (r.kind === 'grid') {
+      ctx.font = body(500);
+      ctx.textAlign = 'left';
+      r.cells.forEach((c, i) => {
+        const [label, ...rest] = c.split(' ');
+        const cxl = left + i * r.colW;
+        ctx.font = body(500);
+        ctx.fillText(label, cxl, mid);
+        const lw = ctx.measureText(`${label} `).width;
+        ctx.font = body(700);
+        ctx.fillText(rest.join(' '), cxl + lw, mid);
+      });
+    } else {
+      ctx.font = body(500);
+      ctx.textAlign = 'center';
+      ctx.fillText(r.text, cx, mid);
     }
-    ty += rh;
+    ry0 += rowH(r);
+  }
+
+  // ---- bottom ornament
+  ctx.fillStyle = pal.fill;
+  ctx.fillRect(cx - 16, y + h - 3, 32, 6);
+  ctx.fillStyle = pal.ink;
+  diamond(ctx, cx, y + h, 4.5);
+  ctx.lineWidth = 1.1;
+  for (const dir of [-1, 1]) {
+    ctx.beginPath();
+    ctx.moveTo(cx + dir * 7, y + h);
+    ctx.bezierCurveTo(cx + dir * 14, y + h - 7, cx + dir * 22, y + h - 6, cx + dir * 24, y + h - 1);
+    ctx.stroke();
   }
   ctx.restore();
   rx = w / 2;
@@ -343,8 +505,21 @@ export function renderSystemWindow(canvas: HTMLCanvasElement, project: Project, 
   const height = Math.ceil(ry * 2 + margin * 2);
   canvas.height = height;
   ctx = canvas.getContext('2d')!;
-  ctx.fillStyle = '#e9e9e9';
+  // Ink-like backdrop (hatching + a dark shape), so the transparency and halo are visible.
+  ctx.fillStyle = '#fff';
   ctx.fillRect(0, 0, width, height);
+  ctx.strokeStyle = '#000';
+  ctx.lineWidth = 2;
+  for (let i = -height; i < width; i += 14) {
+    ctx.beginPath();
+    ctx.moveTo(i, height);
+    ctx.lineTo(i + height, 0);
+    ctx.stroke();
+  }
+  ctx.fillStyle = '#000';
+  ctx.beginPath();
+  ctx.arc(width * 0.78, height * 0.3, height * 0.42, 0, Math.PI * 2);
+  ctx.fill();
   drawSystemWindow(ctx, project, d, width / 2, height / 2, area, false);
   return height;
 }

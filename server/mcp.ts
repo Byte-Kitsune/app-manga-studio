@@ -159,6 +159,7 @@ const dialogueInput = z.object({
   kind: z.enum(dialogueKinds).optional().describe(dialogueKinds.join(' | ')),
   text: z.string().describe('Short line, max. ~20 words. For "system": the window lines, separated by \\n'),
   title: z.string().optional().describe('kind "system" only: window header, e.g. STATUS, NEW SKILL, QUEST'),
+  style: z.enum(['light', 'dark']).optional().describe('kind "system" only: light (default) or dark semi-transparent window'),
   status: z
     .object({ characterId: z.string(), snapshotId: z.string(), full: z.boolean().default(false).describe('Also show hidden fields') })
     .optional()

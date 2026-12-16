@@ -84,6 +84,8 @@ export type DialogueKind = 'speech' | 'thought' | 'narration' | 'shout' | 'syste
 export interface SystemWindow {
   /** Header, e.g. "STATUS", "NEW SKILL", "QUEST". */
   title: string;
+  /** Light (default) or dark semi-transparent window. */
+  style?: 'light' | 'dark';
   /** Render this status snapshot above the dialogue text. */
   status?: {
     characterId: ID;
