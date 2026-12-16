@@ -291,7 +291,7 @@ Response format: { "name": "", "description": "", "visual": "" }`;
 // ---------------------------------------------------------------- Image prompts
 
 const BW_RULES =
-  'Strictly black-and-white manga ink artwork. No color at all. No text of any kind: no letters, names, titles, labels, notes, captions, speech bubbles, watermark or signature.';
+  'Strictly black-and-white manga ink artwork. No color at all – objects described with a colour (e.g. a red button) are still drawn in black, white and grey. No text of any kind: no letters, digits, names, titles, labels, notes, captions, speech bubbles, watermark or signature. Signs, screens, clock faces, displays, packaging and documents are blank or show only abstract marks.';
 
 /** Reference image numbers (1-based) of the style references, if any. */
 export interface StyleRefs {
@@ -338,7 +338,7 @@ export function worldImagePrompt(p: Project, w: WorldEntry, look: WorldLook, bas
         : w.kind === 'people'
           ? 'Reference sheet of typical members of this people (front and side view, a few different individuals) on white background'
           : w.kind === 'object' || w.kind === 'item'
-            ? 'Object reference sheet with several angles on white background'
+            ? 'Object reference sheet of ONE single object from several angles on white background – the identical object with the same design in every view, plus close-ups of its important details'
             : 'Concept illustration';
   const variant = look.variant
     ? `This is the "${look.variant.name}" version.${baseRef ? ` Reference image ${baseRef} shows the base version: keep its overall design, shape and proportions and change only what the description of this version says.` : ''}
