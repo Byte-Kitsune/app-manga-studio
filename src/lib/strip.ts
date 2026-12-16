@@ -17,6 +17,10 @@ const SLANT = 0.09;
 const BOTTOM_PAD = 40;
 /** A gap at least this high above a panel takes the panel's first bubble (webtoon style). */
 export const GAP_FOR_BUBBLES = 150;
+/** Overlay panels: width as a share of the strip, distance from the side, share of the height below the base panel. */
+const OVERLAY_W = 0.46;
+const OVERLAY_INSET = 18;
+const OVERLAY_HANG = 0.3;
 /** Webtoon platforms recommend images of at most ~1280 px height at 800 px width. */
 export const SLICE_H = 1280;
 
@@ -41,6 +45,7 @@ export function cleanStrip(raw: unknown): StripLook | undefined {
     slantTop: num(r.slantTop, 0),
     slantBottom: num(r.slantBottom, 0),
     fullWidth: r.fullWidth === true,
+    ...(r.overlay === 'left' || r.overlay === 'right' ? { overlay: r.overlay } : {}),
   };
 }
 
@@ -56,11 +61,33 @@ export interface StripGeometry {
 
 export function stripGeometry(panels: Panel[]): StripGeometry {
   let y = 0;
+  /** Lowest point reached so far (an overlay may hang below its base panel). */
+  let bottom = 0;
   const out: PxPanel[] = [];
   const areas: PxRect[] = [];
   const gaps: number[] = [];
   for (const pn of panels) {
     const s = stripOf(pn);
+    const base = out[out.length - 1];
+    if (s.overlay && base) {
+      // Laid over the lower corner of the previous panel, hanging a bit below it.
+      const w = Math.round(STRIP_W * OVERLAY_W);
+      const h = Math.round(w / aspectValue(s.aspect));
+      const x0 = s.overlay === 'right' ? base.x + base.w - w - OVERLAY_INSET : base.x + OVERLAY_INSET;
+      const y0 = base.y + base.h - Math.round(h * (1 - OVERLAY_HANG));
+      const poly = [
+        { x: x0, y: y0 },
+        { x: x0 + w, y: y0 },
+        { x: x0 + w, y: y0 + h },
+        { x: x0, y: y0 + h },
+      ];
+      out.push({ x: x0, y: y0, w, h, poly, inset: true });
+      areas.push({ x: x0, y: y0, w, h });
+      gaps.push(0);
+      bottom = Math.max(bottom, y0 + h);
+      continue;
+    }
+    y = Math.max(y, bottom);
     const gap = GAP_PX[s.gap];
     y += gap;
     const x0 = s.fullWidth ? 0 : STRIP_MARGIN;
@@ -80,6 +107,7 @@ export function stripGeometry(panels: Panel[]): StripGeometry {
     areas.push({ x: x0, y: y - gap, w, h: h + gap });
     gaps.push(gap);
     y += h;
+    bottom = y;
   }
-  return { width: STRIP_W, height: Math.max(200, y + BOTTOM_PAD), panels: out, bubbleAreas: areas, gaps };
+  return { width: STRIP_W, height: Math.max(200, Math.max(y, bottom) + BOTTOM_PAD), panels: out, bubbleAreas: areas, gaps };
 }

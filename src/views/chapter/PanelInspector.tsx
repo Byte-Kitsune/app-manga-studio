@@ -407,10 +407,21 @@ function StripFields({ strip, onChange }: { strip: StripLook; onChange: (s: Stri
         <Field label={t('chapter.strip.slantTop')}>{slantSelect(strip.slantTop, 'slantTop')}</Field>
         <Field label={t('chapter.strip.slantBottom')}>{slantSelect(strip.slantBottom, 'slantBottom')}</Field>
       </div>
-      <label className="check">
-        <input type="checkbox" checked={strip.fullWidth} onChange={(e) => set({ fullWidth: e.target.checked })} />
-        {t('chapter.strip.fullWidth')}
-      </label>
+      <div className="row">
+        <Field label={t('chapter.strip.overlay')} hint={t('chapter.strip.overlayHint')}>
+          <select value={strip.overlay ?? ''} onChange={(e) => set({ overlay: (e.target.value || undefined) as StripLook['overlay'] })}>
+            <option value="">{t('chapter.strip.overlayNone')}</option>
+            <option value="left">{t('chapter.strip.overlayLeft')}</option>
+            <option value="right">{t('chapter.strip.overlayRight')}</option>
+          </select>
+        </Field>
+      </div>
+      {!strip.overlay && (
+        <label className="check">
+          <input type="checkbox" checked={strip.fullWidth} onChange={(e) => set({ fullWidth: e.target.checked })} />
+          {t('chapter.strip.fullWidth')}
+        </label>
+      )}
     </div>
   );
 }

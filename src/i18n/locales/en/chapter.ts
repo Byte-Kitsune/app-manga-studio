@@ -95,6 +95,11 @@ export const chapter = {
     slantBottom: 'Bottom edge',
     slants: { fallStrong: 'Falls steeply →', fall: 'Falls →', straight: 'Straight', rise: 'Rises →', riseStrong: 'Rises steeply →' },
     fullWidth: 'Full width (edge to edge)',
+    overlay: 'Overlay',
+    overlayHint: 'small panel over the previous one',
+    overlayNone: 'No – below the previous panel',
+    overlayLeft: 'Over the lower left corner',
+    overlayRight: 'Over the lower right corner',
   },
 
   inspector: {

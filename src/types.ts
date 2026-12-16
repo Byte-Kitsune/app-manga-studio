@@ -148,6 +148,8 @@ export interface StripLook {
   slantBottom: number;
   /** Edge to edge instead of with side margins. */
   fullWidth: boolean;
+  /** Small panel laid over the lower left/right corner of the previous panel instead of below it. */
+  overlay?: 'left' | 'right';
 }
 
 export const STRIP_ASPECTS = ['21:9', '16:9', '4:3', '1:1', '4:5', '3:4', '2:3', '9:16'] as const;

@@ -187,6 +187,7 @@ const panelFields = {
       slantTop: z.number().min(-1).max(1).optional().describe('Slant of the top edge, positive rises to the right'),
       slantBottom: z.number().min(-1).max(1).optional(),
       fullWidth: z.boolean().optional().describe('Edge to edge instead of with side margins'),
+      overlay: z.enum(['left', 'right']).optional().describe('Small panel laid over the lower left/right corner of the previous panel (reaction shots, inserts)'),
     })
     .optional()
     .describe('Webtoon format only: size and spacing of the panel in the vertical strip'),

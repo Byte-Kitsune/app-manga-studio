@@ -97,6 +97,11 @@ export const chapter: Messages['chapter'] = {
     slantBottom: 'Unterkante',
     slants: { fallStrong: 'Fällt stark →', fall: 'Fällt →', straight: 'Gerade', rise: 'Steigt →', riseStrong: 'Steigt stark →' },
     fullWidth: 'Volle Breite (randlos)',
+    overlay: 'Overlay',
+    overlayHint: 'kleines Panel über dem vorherigen',
+    overlayNone: 'Nein – unter dem vorherigen Panel',
+    overlayLeft: 'Über der Ecke unten links',
+    overlayRight: 'Über der Ecke unten rechts',
   },
 
   inspector: {

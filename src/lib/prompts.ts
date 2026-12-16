@@ -151,7 +151,8 @@ const PAGE_LAYOUT_RULE =
 const STRIP_LAYOUT_RULE = `Webtoon format: the chapter is ONE vertical scroll strip read on a phone; each "page" is just a section of it (3 to 8 panels stacked top to bottom, each spanning the width of the strip).
 - Pace with white space via "strip.gap": 0 = rapid action, 1 = normal, 2 = a beat / room for a speech bubble above the panel, 3 = scene or time change.
 - Shape via "strip.aspect": wide (21:9, 16:9) for establishing shots and quick beats, tall (3:4, 2:3, 9:16) for dramatic vertical moments, falls and reveals.
-- Slanted edges ("strip.slantTop"/"slantBottom", -1…1, positive rises to the right) for action and tension only; "strip.fullWidth" for big moments.`;
+- Slanted edges ("strip.slantTop"/"slantBottom", -1…1, positive rises to the right) for action and tension only; "strip.fullWidth" for big moments.
+- "strip.overlay": "left" | "right" lays a small panel over the lower corner of the previous one – for reaction shots and inserts that happen at the same moment.`;
 
 function panelRules(p: Project): string {
   return PANEL_RULES.replace('LAYOUT_RULE', p.story.format === 'webtoon' ? STRIP_LAYOUT_RULE : PAGE_LAYOUT_RULE);
@@ -401,8 +402,8 @@ ${BW_RULES}`;
 function focusRule(p: Project, panel: Panel): string {
   if (p.story.format !== 'webtoon') return '';
   return WIDE_SHOTS.includes(panel.shot)
-    ? 'Composition: one clear focal point; the place may be shown, but keep it readable and not cluttered.'
-    : 'Composition: one clear focal subject fills the frame. The background is secondary and strongly simplified – a soft, low-detail suggestion of the place (blurred shapes, a gradient or a plain tone), no clutter, no small details.';
+    ? 'Composition: one clear focal point; the place may be shown, but keep it readable and not cluttered, in the lighting and mood of the place.'
+    : 'Composition: one clear focal subject fills the frame. The background is secondary and strongly simplified – a soft, low-detail suggestion of the place (blurred shapes, a gradient or a plain tone), no clutter, no small details – but it keeps the lighting, darkness and mood of the place.';
 }
 
 /** Shots that show the surroundings; only these get the location reference image. */
