@@ -283,7 +283,7 @@ export interface StyleRefs {
 function styleRule(style: StyleRefs | null): string {
   if (!style?.count) return '';
   const which = style.count === 1 ? `Reference image ${style.from}` : `Reference images ${style.from}–${style.from + style.count - 1}`;
-  return `${which} only show the desired drawing style: copy their line weight, shading and level of detail, but none of their content.`;
+  return `${which} only show the desired drawing style: copy their line weight, shading and level of detail, but none of their content – never take a character, face, hairstyle, outfit, object or layout detail from them.`;
 }
 
 /** Style references to send along with an image job (max. 3). */
@@ -305,9 +305,9 @@ ${styleRule(style)}
 ${BW_RULES}`;
 }
 
-export function sheetRefinePrompt(instruction: string, style: StyleRefs | null = null): string {
+export function sheetRefinePrompt(instruction: string): string {
   return `Edit this character reference sheet (image 1): ${instruction}.
-Keep everything else exactly the same – same character identity, same layout, same art style. ${styleRule(style)} ${BW_RULES}`;
+Keep everything else exactly the same – same character identity in every view and every head close-up, same layout, same art style. ${BW_RULES}`;
 }
 
 export function worldImagePrompt(p: Project, w: WorldEntry, look: WorldLook, baseRef: number | null, style: StyleRefs | null): string {

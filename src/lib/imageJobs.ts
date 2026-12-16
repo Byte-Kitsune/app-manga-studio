@@ -52,7 +52,8 @@ function previousPanelImage(ch: Chapter, pageIndex: number, panelIndex: number):
 /** Max. references per job (model limit is 14; keep room for continuity and style). */
 const MAX_REFS = 12;
 
-function collectRefs(p: Project, panel: Panel, startIndex: number, continuity: ImageRef | null) {
+/** `withStyle` false for edits: the image being edited already sets the style. */
+function collectRefs(p: Project, panel: Panel, startIndex: number, continuity: ImageRef | null, withStyle = true) {
   const refs: ImageRef[] = [];
   const info: PanelRefs = { characters: [], world: [], continuityIndex: null, style: null, bubbleArea: null };
   const variants = panel.variantIds ?? {};
@@ -78,7 +79,7 @@ function collectRefs(p: Project, panel: Panel, startIndex: number, continuity: I
     refs.push(continuity);
     info.continuityIndex = startIndex + refs.length;
   }
-  info.style = appendStyle(p, refs, startIndex);
+  if (withStyle) info.style = appendStyle(p, refs, startIndex);
   return { refs, info };
 }
 
@@ -108,7 +109,7 @@ function panelJob(p: Project, chapterId: string, panelId: string, refine?: strin
   if (refine) {
     const current = panel.images.find((i) => i.id === panel.selectedImageId);
     if (!current) throw new Error(t('lib.panelGen.noSelectedImage'));
-    const { refs, info } = collectRefs(p, panel, 1, null);
+    const { refs, info } = collectRefs(p, panel, 1, null, false);
     return {
       prompt: panelRefinePrompt(refine, info),
       references: [current, ...refs],
@@ -141,11 +142,11 @@ function characterJob(p: Project, characterId: string, variantId?: string, refin
   if (refine) {
     const canonical = v ? v.images.find((i) => i.id === v.canonicalImageId) : c.sheets.find((s) => s.id === c.canonicalSheetId);
     if (!canonical) throw new Error(t('characters.refine.noCanonical'));
-    const refs: ImageRef[] = [canonical];
-    const style = appendStyle(p, refs, 0);
+    // No style references: the sheet itself sets the style, and another sheet in the same layout
+    // tempts the model to copy its heads.
     return {
-      prompt: sheetRefinePrompt(refine, style),
-      references: refs,
+      prompt: sheetRefinePrompt(refine),
+      references: [canonical],
       aspectRatio: '16:9',
       note: t('characters.notes.refined', { instruction: refine }),
       costLabel: t('characters.refine.cost', { name: label }),
