@@ -5,6 +5,16 @@ export const characters = {
   unnamed: '(unnamed)',
   emptyList: 'Create your first character.',
   noneSelected: 'No character selected.',
+  variantCount_one: '{count} variant',
+  variantCount_other: '{count} variants',
+  variants: {
+    title: 'Looks',
+    hint: 'Base look plus variants (ages, outfits, forms). Every variant gets its own sheet; panels choose which look they show.',
+    base: 'Base ★',
+    defaultName: 'Variant {n}',
+    appearancePlaceholder: 'e.g. 18, slim but wiry, same white hair now tied back, scarred hands…',
+    fromBase: 'No sheet for this variant yet – panels use the base sheet until you generate one. New variant sheets use the base sheet as a reference so the character stays recognisable.',
+  },
   editor: {
     fallbackTitle: 'Character',
     delete: 'Delete',
@@ -38,6 +48,8 @@ export const characters = {
     upload: 'Upload image',
     job: 'Character sheet “{name}”',
     cost: 'Sheet: {name}',
+    variantTitle: 'Sheet: {name}',
+    variantEmpty: 'No sheet for this variant yet.',
     needAppearance: 'Please describe the appearance first.',
     versions: 'Versions ({count}) – click = use as main sheet (★)',
     enlarge: 'Enlarge',
@@ -55,6 +67,7 @@ export const characters = {
   },
   notes: {
     newSheet: 'New sheet',
+    newVariantSheet: 'New sheet ({variant})',
     refined: 'Refined: {instruction}',
     uploaded: 'Uploaded: {file}',
   },

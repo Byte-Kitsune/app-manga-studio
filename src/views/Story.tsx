@@ -1,8 +1,10 @@
 import { useState } from 'react';
 import { useStore } from '../store';
-import type { Chapter, StoryBible } from '../types';
-import { uid } from '../types';
-import { Empty, Field, TextArea, TextInput } from '../ui';
+import type { Arc, Chapter, ImageRef, StoryBible } from '../types';
+import { newArc, newChapter } from '../types';
+import { Empty, Field, TextArea, TextInput, Thumb } from '../ui';
+import { allImages, removeArc } from '../lib/projectOps';
+import { ImageGallery } from './shared';
 import { llm, parseJson } from '../lib/llm';
 import { nextChapterIdeasPrompt, STORY_SYSTEM } from '../lib/prompts';
 import { t } from '../i18n';
@@ -15,10 +17,6 @@ interface Idea {
 
 const STORY_LANGUAGES = ['English', 'German', 'Japanese', 'French', 'Spanish'];
 
-export function newChapter(title = '', goal = ''): Chapter {
-  return { id: uid(), title, goal, summary: '', pages: [] };
-}
-
 export function StoryView({ openChapter }: { openChapter: (id: string) => void }) {
   const { project, update, run, settings, addCost } = useStore();
   const s = project.story;
@@ -29,8 +27,8 @@ export function StoryView({ openChapter }: { openChapter: (id: string) => void }
       Object.assign(d.story, patch);
     });
 
-  const addChapter = (title = '', goal = '') => {
-    const ch = newChapter(title || t('story.chapters.defaultTitle', { n: project.chapters.length + 1 }), goal);
+  const addChapter = (title = '', goal = '', arcId: string | null = project.arcs[project.arcs.length - 1]?.id ?? null) => {
+    const ch = newChapter({ title: title || t('story.chapters.defaultTitle', { n: project.chapters.length + 1 }), goal, arcId });
     update((d) => {
       d.chapters.push(ch);
     });
@@ -88,8 +86,10 @@ export function StoryView({ openChapter }: { openChapter: (id: string) => void }
             <TextArea value={s.arcNotes} onChange={(v) => set({ arcNotes: v })} rows={6} />
           </Field>
           <Field label={t('story.bible.artStyle')} hint={t('story.bible.artStyleHint')}>
-            <TextArea value={s.artStyle} onChange={(v) => set({ artStyle: v })} rows={3} />
+            <TextArea value={s.artStyle} onChange={(v) => set({ artStyle: v })} rows={4} />
           </Field>
+          <StyleRefs />
+          <ArcsEditor />
         </div>
 
         <div>
@@ -97,51 +97,17 @@ export function StoryView({ openChapter }: { openChapter: (id: string) => void }
             <h2>{t('story.chapters.title')}</h2>
             <button onClick={() => openChapter(addChapter())}>{t('story.chapters.add')}</button>
           </div>
-          {project.chapters.map((ch, i) => (
-            <div key={ch.id} className="card chapter-card">
-              <div className="card-head">
-                <strong>
-                  {i + 1}. {ch.title}
-                </strong>
-                <span className="li-sub">
-                  {t('story.chapters.pages', { count: ch.pages.length })} ·{' '}
-                  {t('story.chapters.panels', { count: ch.pages.reduce((n, p) => n + p.panels.length, 0) })}
-                </span>
-              </div>
-              <Field label={t('story.chapters.goal')}>
-                <TextArea
-                  value={ch.goal}
-                  rows={2}
-                  onChange={(v) =>
-                    update((d) => {
-                      d.chapters[i].goal = v;
-                    })
-                  }
-                />
-              </Field>
-              {ch.summary && <p className="summary">{t('story.chapters.summary', { summary: ch.summary })}</p>}
-              <div className="toolbar">
-                <button className="primary" onClick={() => openChapter(ch.id)}>
-                  {t('story.chapters.open')}
-                </button>
-                <button className="ghost" onClick={() => move(i, -1)} title={t('story.chapters.moveUp')}>
-                  ↑
-                </button>
-                <button className="ghost" onClick={() => move(i, 1)} title={t('story.chapters.moveDown')}>
-                  ↓
-                </button>
-                <button
-                  className="ghost danger"
-                  onClick={() => {
-                    if (confirm(t('story.chapters.confirmDelete', { title: ch.title })))
-                      update((d) => {
-                        d.chapters.splice(i, 1);
-                      });
-                  }}
-                >
-                  {t('story.chapters.delete')}
-                </button>
-              </div>
+          {groupByArc(project.chapters, project.arcs).map(({ arc, items }) => (
+            <div key={arc?.id ?? 'none'} className="arc-group">
+              {project.arcs.length > 0 && (
+                <h3 className="arc-head">
+                  {arc ? arc.title : t('story.arcs.noArc')}
+                  {arc?.timeframe && <span className="li-sub"> · {arc.timeframe}</span>}
+                </h3>
+              )}
+              {items.map(({ ch, i }) => (
+                <ChapterCard key={ch.id} ch={ch} i={i} openChapter={openChapter} move={move} />
+              ))}
             </div>
           ))}
           {!project.chapters.length && <Empty>{t('story.chapters.empty')}</Empty>}
@@ -171,6 +137,185 @@ export function StoryView({ openChapter }: { openChapter: (id: string) => void }
           </div>
         </div>
       </div>
+    </div>
+  );
+}
+
+/** Chapters in their order, grouped by consecutive arc. */
+function groupByArc(chapters: Chapter[], arcs: Arc[]): { arc: Arc | null; items: { ch: Chapter; i: number }[] }[] {
+  const groups: { arc: Arc | null; items: { ch: Chapter; i: number }[] }[] = [];
+  chapters.forEach((ch, i) => {
+    const arc = arcs.find((a) => a.id === ch.arcId) ?? null;
+    const last = groups[groups.length - 1];
+    if (last && last.arc?.id === arc?.id) last.items.push({ ch, i });
+    else groups.push({ arc, items: [{ ch, i }] });
+  });
+  return groups;
+}
+
+function ChapterCard({ ch, i, openChapter, move }: { ch: Chapter; i: number; openChapter: (id: string) => void; move: (i: number, dir: -1 | 1) => void }) {
+  const { project, update } = useStore();
+  const setCh = (fn: (c: Chapter) => void) =>
+    update((d) => {
+      fn(d.chapters[i]);
+    });
+  return (
+    <div className="card chapter-card">
+      <div className="card-head">
+        <strong>
+          {i + 1}. {ch.title}
+        </strong>
+        <span className="li-sub">
+          {ch.timeframe && `${ch.timeframe} · `}
+          {t('story.chapters.pages', { count: ch.pages.length })} · {t('story.chapters.panels', { count: ch.pages.reduce((n, p) => n + p.panels.length, 0) })}
+        </span>
+      </div>
+      <Field label={t('story.chapters.goal')}>
+        <TextArea value={ch.goal} rows={2} onChange={(v) => setCh((c) => void (c.goal = v))} />
+      </Field>
+      <div className="row">
+        {project.arcs.length > 0 && (
+          <Field label={t('story.chapters.arc')}>
+            <select value={ch.arcId ?? ''} onChange={(e) => setCh((c) => void (c.arcId = e.target.value || null))}>
+              <option value="">{t('story.arcs.noArc')}</option>
+              {project.arcs.map((a) => (
+                <option key={a.id} value={a.id}>
+                  {a.title}
+                </option>
+              ))}
+            </select>
+          </Field>
+        )}
+        <Field label={t('story.chapters.timeframe')}>
+          <TextInput value={ch.timeframe} onChange={(v) => setCh((c) => void (c.timeframe = v))} placeholder={t('story.chapters.timeframePlaceholder')} />
+        </Field>
+      </div>
+      {ch.summary && <p className="summary">{t('story.chapters.summary', { summary: ch.summary })}</p>}
+      <div className="toolbar">
+        <button className="primary" onClick={() => openChapter(ch.id)}>
+          {t('story.chapters.open')}
+        </button>
+        <button className="ghost" onClick={() => move(i, -1)} title={t('story.chapters.moveUp')}>
+          ↑
+        </button>
+        <button className="ghost" onClick={() => move(i, 1)} title={t('story.chapters.moveDown')}>
+          ↓
+        </button>
+        <button
+          className="ghost danger"
+          onClick={() => {
+            if (confirm(t('story.chapters.confirmDelete', { title: ch.title })))
+              update((d) => {
+                d.chapters.splice(i, 1);
+              });
+          }}
+        >
+          {t('story.chapters.delete')}
+        </button>
+      </div>
+    </div>
+  );
+}
+
+function ArcsEditor() {
+  const { project, update } = useStore();
+  const setArc = (id: string, patch: Partial<Arc>) =>
+    update((d) => {
+      Object.assign(d.arcs.find((a) => a.id === id)!, patch);
+    });
+  const moveArc = (i: number, dir: -1 | 1) =>
+    update((d) => {
+      const j = i + dir;
+      if (j < 0 || j >= d.arcs.length) return;
+      [d.arcs[i], d.arcs[j]] = [d.arcs[j], d.arcs[i]];
+    });
+  return (
+    <div className="arcs">
+      <div className="pane-head">
+        <h3>{t('story.arcs.title')}</h3>
+        <button onClick={() => update((d) => void d.arcs.push(newArc({ title: t('story.arcs.defaultTitle', { n: d.arcs.length + 1 }) })))}>
+          {t('story.arcs.add')}
+        </button>
+      </div>
+      <p className="hint">{t('story.arcs.hint')}</p>
+      {project.arcs.map((a, i) => (
+        <div key={a.id} className="card">
+          <div className="row">
+            <Field label={t('story.arcs.name')}>
+              <TextInput value={a.title} onChange={(v) => setArc(a.id, { title: v })} />
+            </Field>
+            <Field label={t('story.arcs.timeframe')}>
+              <TextInput value={a.timeframe} onChange={(v) => setArc(a.id, { timeframe: v })} placeholder={t('story.arcs.timeframePlaceholder')} />
+            </Field>
+          </div>
+          <Field label={t('story.arcs.summary')}>
+            <TextArea value={a.summary} onChange={(v) => setArc(a.id, { summary: v })} rows={3} />
+          </Field>
+          <div className="toolbar tight">
+            <span className="li-sub">{t('story.arcs.chapters', { count: project.chapters.filter((c) => c.arcId === a.id).length })}</span>
+            <span className="spacer" />
+            <button className="ghost tiny" onClick={() => moveArc(i, -1)}>
+              ↑
+            </button>
+            <button className="ghost tiny" onClick={() => moveArc(i, 1)}>
+              ↓
+            </button>
+            <button
+              className="ghost tiny danger"
+              onClick={() => {
+                if (confirm(t('story.arcs.confirmDelete', { title: a.title }))) update((d) => removeArc(d, a.id));
+              }}
+            >
+              {t('story.chapters.delete')}
+            </button>
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+/** Style reference images: upload your own or pick any image of the project. */
+function StyleRefs() {
+  const { project, update } = useStore();
+  const [picking, setPicking] = useState(false);
+  const refs = project.story.styleRefs;
+  const setRefs = (fn: (list: ImageRef[]) => ImageRef[]) =>
+    update((d) => {
+      d.story.styleRefs = fn(d.story.styleRefs);
+    });
+  const candidates = [...allImages(project).values()].filter((img) => !refs.some((r) => r.id === img.id));
+  return (
+    <div className="style-refs">
+      <h3>{t('story.style.title')}</h3>
+      <p className="hint">{t('story.style.hint')}</p>
+      <ImageGallery
+        images={refs}
+        onSelect={() => {}}
+        onRemove={(id) => setRefs((list) => list.filter((x) => x.id !== id))}
+        onAdd={(imgs) => setRefs((list) => [...list, ...imgs].slice(0, 3))}
+        emptyText={t('story.style.empty')}
+        versionsLabel={t('story.style.count', { count: refs.length })}
+      />
+      {refs.length < 3 && candidates.length > 0 && (
+        <button className="ghost" onClick={() => setPicking(!picking)}>
+          {picking ? t('story.style.pickClose') : t('story.style.pick')}
+        </button>
+      )}
+      {picking && (
+        <div className="thumb-grid picker">
+          {candidates.map((img) => (
+            <Thumb
+              key={img.id}
+              img={img}
+              onClick={() => {
+                setRefs((list) => [...list, img].slice(0, 3));
+                setPicking(false);
+              }}
+            />
+          ))}
+        </div>
+      )}
     </div>
   );
 }

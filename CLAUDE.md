@@ -17,7 +17,8 @@ Public, source-available repo (Byte Kitsune), license PolyForm Noncommercial 1.0
 - **Shared code** in `src/lib` (prompts, imageJobs, sanitize, layouts, migrate, i18n) is used by the app *and* the server – keep it free of browser-only APIs at import time.
 - **MCP tools** live in `server/mcp.ts`. When adding app features that Claude should use, add a tool there too.
 - Data model changes: bump `Project.version` and add a step to `src/lib/migrate.ts` (applied when the server loads the project and on backup import).
-- Image models must never render text: speech bubbles and SFX are drawn by `src/lib/render.ts`.
+- Deleting characters, world entries, variants, status snapshots or arcs goes through `src/lib/projectOps.ts` (app and MCP), so panel references (`variantIds`, system window status refs, `parentId`, `arcId`) stay consistent. The look of a character/world entry in a panel comes from `characterLook()` / `worldLook()` there.
+- Image models must never render text: speech bubbles, SFX and system windows are drawn by `src/lib/render.ts`.
 - Brand colors live as CSS variables at the top of `src/styles.css`.
 
 ## Claude CLI backend

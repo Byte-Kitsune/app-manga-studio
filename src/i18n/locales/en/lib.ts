@@ -22,6 +22,7 @@ export const lib = {
     panelNotFound: 'Panel not found.',
     characterNotFound: 'Character not found.',
     worldNotFound: 'World entry not found.',
+    variantNotFound: 'Variant not found.',
     noDescription: 'This panel has no image description yet.',
     noSelectedImage: 'No selected image to refine.',
     panelNote: 'Page {page}, panel {panel}',

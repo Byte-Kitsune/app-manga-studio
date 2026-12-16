@@ -43,6 +43,19 @@ export function migrateProject(raw: unknown): Project {
     p.story = { ...p.story, language: p.story.language || 'German' };
     p.version = 2;
   }
+  if (p.version === 2) {
+    // v3: variants, status snapshots, world hierarchy, arcs, chapter time, style references.
+    p.characters = p.characters.map((c) => ({ ...c, variants: c.variants ?? [], statuses: c.statuses ?? [] }));
+    p.world = p.world.map((w) => ({ ...w, parentId: w.parentId ?? null, variants: w.variants ?? [] }));
+    p.arcs ??= [];
+    for (const ch of p.chapters) {
+      ch.arcId ??= null;
+      ch.timeframe ??= '';
+      for (const page of ch.pages) for (const panel of page.panels) panel.variantIds ??= {};
+    }
+    p.story = { ...p.story, styleRefs: p.story.styleRefs ?? [] };
+    p.version = 3;
+  }
   p.story.language ||= 'English';
   return p as Project;
 }

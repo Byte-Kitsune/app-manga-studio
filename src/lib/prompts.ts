@@ -1,5 +1,7 @@
-import type { Chapter, Character, Dialogue, Page, Panel, Project, WorldEntry } from '../types';
+import type { Chapter, Character, Dialogue, ImageRef, Page, Panel, Project, StatusSnapshot, Variant, WorldEntry } from '../types';
 import { DIALOGUE_KINDS, SHOTS } from '../types';
+import type { CharacterLook, WorldLook } from './projectOps';
+import { findSnapshot } from './projectOps';
 
 // ---------------------------------------------------------------- Context
 
@@ -14,6 +16,17 @@ function languageRule(p: Project): string {
   return `LANGUAGE: Write ALL story content you produce (titles, page notes, panel descriptions, dialogue, SFX, summaries, character and world fields, ideas, reasons) in ${lang}. JSON keys and enum values (e.g. "shot", "kind") stay exactly in English as specified.`;
 }
 
+function variantBrief(v: Variant, withOutfit: boolean): string {
+  const parts = [v.appearance && `appearance: ${v.appearance}`, withOutfit && v.outfit && `outfit: ${v.outfit}`, v.notes && `notes: ${v.notes}`].filter(Boolean);
+  return `[${v.id}] ${v.name}${parts.length ? ` (${parts.join('; ')})` : ''}`;
+}
+
+/** One line per snapshot; hidden fields are marked so the AI knows who can see them. */
+export function statusBrief(s: StatusSnapshot): string {
+  const fields = s.fields.map((f) => `${f.group ? `${f.group}/` : ''}${f.label}: ${f.value}${f.hidden ? ' (hidden)' : ''}`);
+  return `[${s.id}] ${s.label}: ${fields.join(', ') || '(empty)'}`;
+}
+
 export function characterBrief(c: Character): string {
   const parts = [
     c.role && `Role: ${c.role}`,
@@ -22,13 +35,22 @@ export function characterBrief(c: Character): string {
     c.personality && `Personality: ${c.personality}`,
     c.backstory && `Backstory: ${c.backstory}`,
     c.notes && `Notes: ${c.notes}`,
+    c.variants.length && `Looks/variants: ${c.variants.map((v) => variantBrief(v, true)).join(' · ')}`,
+    c.statuses.length && `Status snapshots: ${c.statuses.map(statusBrief).join(' · ')}`,
   ].filter(Boolean);
   return `- [${c.id}] ${c.name || '(unnamed)'} — ${parts.join(' | ')}`;
 }
 
-export function worldBrief(w: WorldEntry): string {
+export function worldBrief(w: WorldEntry, all: WorldEntry[] = []): string {
   // Enum IDs are descriptive English on purpose: prompts never depend on the UI language.
-  return `- [${w.id}] ${w.kind}: ${w.name} — ${w.description}${w.visual ? ` (Appearance: ${w.visual})` : ''}`;
+  const parent = w.parentId ? all.find((x) => x.id === w.parentId) : undefined;
+  const variants = w.variants.length ? ` Variants: ${w.variants.map((v) => variantBrief(v, false)).join(' · ')}` : '';
+  return `- [${w.id}] ${w.kind}: ${w.name}${parent ? ` (part of ${parent.name})` : ''} — ${w.description}${w.visual ? ` (Appearance: ${w.visual})` : ''}${variants}`;
+}
+
+function arcOf(p: Project, ch: Chapter): string {
+  const arc = ch.arcId ? p.arcs.find((a) => a.id === ch.arcId) : undefined;
+  return [arc && `arc "${arc.title}"`, ch.timeframe && `time: ${ch.timeframe}`].filter(Boolean).join(', ');
 }
 
 export function bibleText(p: Project): string {
@@ -40,8 +62,9 @@ export function bibleText(p: Project): string {
     s.tone && `TONE: ${s.tone}`,
     s.premise && `PREMISE / STORY IDEA:\n${s.premise}`,
     s.arcNotes && `ROUGH STORY ARC / AUTHOR'S NOTES:\n${s.arcNotes}`,
+    p.arcs.length && `ARCS:\n${p.arcs.map((a) => `- ${a.title}${a.timeframe ? ` (${a.timeframe})` : ''}: ${a.summary}`).join('\n')}`,
     `CHARACTERS (IDs in square brackets):\n${p.characters.map(characterBrief).join('\n') || '(none yet)'}`,
-    `WORLD (IDs in square brackets):\n${p.world.map(worldBrief).join('\n') || '(none yet)'}`,
+    `WORLD (IDs in square brackets):\n${p.world.map((w) => worldBrief(w, p.world)).join('\n') || '(none yet)'}`,
   ]
     .filter(Boolean)
     .join('\n\n');
@@ -51,29 +74,38 @@ export function previousChaptersText(p: Project, chapterIndex: number): string {
   const prev = p.chapters.slice(0, chapterIndex);
   if (!prev.length) return 'This is the first chapter.';
   return prev
-    .map((c, i) => `Chapter ${i + 1} "${c.title}": ${c.summary || c.goal || '(no summary)'}`)
+    .map((c, i) => `Chapter ${i + 1} "${c.title}"${arcOf(p, c) ? ` (${arcOf(p, c)})` : ''}: ${c.summary || c.goal || '(no summary)'}`)
     .join('\n');
 }
 
 export function upcomingChaptersText(p: Project, chapterIndex: number): string {
   const next = p.chapters.slice(chapterIndex + 1);
   if (!next.length) return '';
-  return next.map((c, i) => `[${c.id}] Chapter ${chapterIndex + i + 2} "${c.title}" – planned: ${c.goal}`).join('\n');
+  return next.map((c, i) => `[${c.id}] Chapter ${chapterIndex + i + 2} "${c.title}"${arcOf(p, c) ? ` (${arcOf(p, c)})` : ''} – planned: ${c.goal}`).join('\n');
 }
 
-function nameOf(p: Project, id: string | null): string {
+function nameOf(p: Project, id: string | null, variantId?: string): string {
   if (!id) return 'Narrator';
-  return p.characters.find((c) => c.id === id)?.name ?? p.world.find((w) => w.id === id)?.name ?? id;
+  const e = p.characters.find((c) => c.id === id) ?? p.world.find((w) => w.id === id);
+  if (!e) return id;
+  const v = variantId ? e.variants.find((x) => x.id === variantId) : undefined;
+  return v ? `${e.name} (${v.name})` : e.name;
+}
+
+function dialogueText(p: Project, d: Dialogue): string {
+  if (d.kind !== 'system') return `${d.kind} ${nameOf(p, d.speakerId)}: "${d.text}"`;
+  const st = d.system?.status && findSnapshot(p, d.system.status.characterId, d.system.status.snapshotId);
+  const status = st ? ` [status of ${st.c.name}, snapshot "${st.s.label}"${d.system!.status!.full ? ', incl. hidden fields' : ''}]` : '';
+  return `system window "${d.system?.title ?? ''}"${status}: "${d.text.replace(/\n/g, ' / ')}"`;
 }
 
 export function panelText(p: Project, panel: Panel, idx: number): string {
   const shot = panel.shot;
+  const v = panel.variantIds ?? {};
   const lines = [
-    `  Panel ${idx + 1} [${panel.id}] (${shot}) Characters: ${panel.characterIds.map((id) => nameOf(p, id)).join(', ') || '–'}; Locations/world: ${panel.worldIds.map((id) => nameOf(p, id)).join(', ') || '–'}`,
+    `  Panel ${idx + 1} [${panel.id}] (${shot}) Characters: ${panel.characterIds.map((id) => nameOf(p, id, v[id])).join(', ') || '–'}; Locations/world: ${panel.worldIds.map((id) => nameOf(p, id, v[id])).join(', ') || '–'}`,
     `    Image: ${panel.description}`,
-    ...panel.dialogue.map(
-      (d) => `    ${d.kind} ${nameOf(p, d.speakerId)}: "${d.text}"`,
-    ),
+    ...panel.dialogue.map((d) => `    ${dialogueText(p, d)}`),
     panel.sfx ? `    SFX: ${panel.sfx}` : '',
   ];
   return lines.filter(Boolean).join('\n');
@@ -98,7 +130,8 @@ const PANEL_SCHEMA = `{
   "shot": "one of: ${SHOTS.map((s) => s.id).join(', ')}",
   "characterIds": ["IDs of the visible characters, max. 3"],
   "worldIds": ["IDs of locations/objects from the world that are visible"],
-  "dialogue": [{ "speakerId": "character ID, or null for the narrator", "kind": "${DIALOGUE_KINDS.map((k) => k.id).join(' | ')}", "text": "short, max. ~20 words" }],
+  "variantIds": { "character or world ID": "variant ID (look/version shown in this panel; omit for the base look)" },
+  "dialogue": [{ "speakerId": "character ID, or null for the narrator", "kind": "${DIALOGUE_KINDS.map((k) => k.id).join(' | ')}", "text": "short, max. ~20 words", "title": "only for kind system: window header, e.g. STATUS, NEW SKILL, QUEST", "status": "only for kind system, optional: { characterId, snapshotId, full } to show a status snapshot" }],
   "sfx": "sound effect onomatopoeia, or empty"
 }`;
 
@@ -106,6 +139,8 @@ const PANEL_RULES = `Rules:
 - 3 to 6 panels per page (splash pages with 1 panel only for big moments).
 - At most 3 main characters per panel, preferably 1–2.
 - At most 3 speech bubbles per panel, short sentences.
+- Pick the matching look/variant of characters and objects (age, outfit, grade) via "variantIds".
+- "system" dialogue is a game-UI window (status, new skill, quest) drawn by the app – use it sparingly, only at key moments; its text may have several short lines separated by newlines.
 - Vary the shots deliberately.
 - The "description" must be understandable to an artist on its own.`;
 
@@ -117,7 +152,7 @@ PREVIOUS CHAPTERS:
 ${previousChaptersText(p, chIndex)}
 
 ${upcomingChaptersText(p, chIndex) ? `CHAPTERS PLANNED FOR LATER:\n${upcomingChaptersText(p, chIndex)}\n` : ''}
-TASK: Draft chapter ${chIndex + 1}${ch.title ? ` "${ch.title}"` : ''} as a manga storyboard with about ${pageCount} pages.
+TASK: Draft chapter ${chIndex + 1}${ch.title ? ` "${ch.title}"` : ''}${arcOf(p, ch) ? ` (${arcOf(p, ch)})` : ''} as a manga storyboard with about ${pageCount} pages.
 Goal / content of this chapter according to the author: ${ch.goal || '(open – continue the story in a meaningful way)'}
 ${extra ? `Additional requests: ${extra}` : ''}
 
@@ -225,7 +260,7 @@ Response format: { "name": "", "role": "", "appearance": "", "outfit": "", "pers
 export function worldDraftPrompt(p: Project, w: WorldEntry, idea: string): string {
   return `${bibleText(p)}
 
-TASK: Flesh out this world entry: ${worldBrief(w)}
+TASK: Flesh out this world entry: ${worldBrief(w, p.world)}
 Author's idea: ${idea || '(use the existing fields)'}
 Keep what is already set. "visual" describes how it looks in a black-and-white manga.
 
@@ -237,40 +272,72 @@ Response format: { "name": "", "description": "", "visual": "" }`;
 // ---------------------------------------------------------------- Image prompts
 
 const BW_RULES =
-  'Strictly black-and-white manga ink artwork with screentone shading. No color at all. No text, no letters, no speech bubbles, no captions, no watermark, no signature.';
+  'Strictly black-and-white manga ink artwork. No color at all. No text, no letters, no speech bubbles, no captions, no watermark, no signature.';
 
-export function characterSheetPrompt(p: Project, c: Character): string {
+/** Reference image numbers (1-based) of the style references, if any. */
+export interface StyleRefs {
+  from: number;
+  count: number;
+}
+
+function styleRule(style: StyleRefs | null): string {
+  if (!style?.count) return '';
+  const which = style.count === 1 ? `Reference image ${style.from}` : `Reference images ${style.from}–${style.from + style.count - 1}`;
+  return `${which} only show the desired drawing style: copy their line weight, shading and level of detail, but none of their content.`;
+}
+
+/** Style references to send along with an image job (max. 3). */
+export function styleRefImages(p: Project): ImageRef[] {
+  return p.story.styleRefs.slice(0, 3);
+}
+
+export function characterSheetPrompt(p: Project, c: Character, look: CharacterLook, baseRef: number | null, style: StyleRefs | null): string {
+  const variant = look.variant
+    ? `This is the "${look.variant.name}" version of the character.${baseRef ? ` Reference image ${baseRef} shows the same character in their base look: keep their identity (face, eyes, hairstyle, distinguishing marks) recognisable and change only what the description below says.` : ''}`
+    : '';
   return `Character reference sheet (model sheet) for a black-and-white Japanese manga.
 Art style: ${p.story.artStyle}.
-Character: ${c.name}. Appearance: ${c.appearance}. Outfit: ${c.outfit}. Personality (show it in the expressions): ${c.personality}.
+Character: ${c.name}. ${variant}
+Appearance: ${look.appearance}. Outfit: ${look.outfit}. Personality (show it in the expressions): ${c.personality}.
 Layout: a full-body turnaround with front view, three-quarter view, side profile and back view standing side by side, plus a row of four head close-ups with different expressions (neutral, happy, angry, surprised). Plain white background. Identical proportions, face and outfit in every view.
+${styleRule(style)}
 ${BW_RULES}`;
 }
 
-export function sheetRefinePrompt(instruction: string): string {
-  return `Edit this character reference sheet: ${instruction}.
-Keep everything else exactly the same – same character identity, same layout, same art style. ${BW_RULES}`;
+export function sheetRefinePrompt(instruction: string, style: StyleRefs | null = null): string {
+  return `Edit this character reference sheet (image 1): ${instruction}.
+Keep everything else exactly the same – same character identity, same layout, same art style. ${styleRule(style)} ${BW_RULES}`;
 }
 
-export function worldImagePrompt(p: Project, w: WorldEntry): string {
+export function worldImagePrompt(p: Project, w: WorldEntry, look: WorldLook, baseRef: number | null, style: StyleRefs | null): string {
   const subject =
     w.kind === 'location'
       ? 'Background / establishing reference illustration of this location, no people'
       : w.kind === 'creature'
         ? 'Creature reference sheet with front and side view on white background'
-        : w.kind === 'object'
-          ? 'Object reference sheet with several angles on white background'
-          : 'Concept illustration';
+        : w.kind === 'people'
+          ? 'Reference sheet of typical members of this people (front and side view, a few different individuals) on white background'
+          : w.kind === 'object' || w.kind === 'item'
+            ? 'Object reference sheet with several angles on white background'
+            : 'Concept illustration';
+  const variant = look.variant
+    ? `This is the "${look.variant.name}" version.${baseRef ? ` Reference image ${baseRef} shows the base version: keep its overall design, shape and proportions and change only what the description of this version says.` : ''}
+Description of this version: ${look.visual}.`
+    : w.visual
+      ? `Visual details: ${w.visual}.`
+      : '';
   return `${subject} for a black-and-white Japanese manga.
 Art style: ${p.story.artStyle}.
-${w.name}: ${w.description}. ${w.visual ? `Visual details: ${w.visual}.` : ''}
+${w.name}: ${w.description}. ${variant}
+${styleRule(style)}
 ${BW_RULES}`;
 }
 
 export interface PanelRefs {
-  characters: { c: Character; refIndex: number | null }[];
-  world: { w: WorldEntry; refIndex: number | null }[];
+  characters: { c: Character; look: CharacterLook; refIndex: number | null }[];
+  world: { w: WorldEntry; look: WorldLook; refIndex: number | null }[];
   continuityIndex: number | null;
+  style: StyleRefs | null;
   bubbleArea: string | null;
 }
 
@@ -278,12 +345,12 @@ export function panelPrompt(p: Project, panel: Panel, refs: PanelRefs): string {
   const shot = SHOTS.find((s) => s.id === panel.shot)?.en ?? panel.shot;
   const chars = refs.characters
     .map(
-      ({ c, refIndex }) =>
-        `- ${c.name}${refIndex ? ` (must match reference image ${refIndex} exactly: face, hairstyle, proportions, outfit)` : ''}: ${c.appearance}. Outfit: ${c.outfit}.`,
+      ({ look, refIndex }) =>
+        `- ${look.name}${refIndex ? ` (must match reference image ${refIndex} exactly: face, hairstyle, proportions, outfit)` : ''}: ${look.appearance}. Outfit: ${look.outfit}.`,
     )
     .join('\n');
   const world = refs.world
-    .map(({ w, refIndex }) => `- ${w.name}${refIndex ? ` (see reference image ${refIndex})` : ''}: ${w.visual || w.description}`)
+    .map(({ look, refIndex }) => `- ${look.name}${refIndex ? ` (see reference image ${refIndex}, keep its design exactly)` : ''}: ${look.visual}`)
     .join('\n');
   return `A single manga panel (exactly one image, no panel grid, no borders).
 Art style: ${p.story.artStyle}.
@@ -293,16 +360,18 @@ ${chars ? `Characters in this panel:\n${chars}` : 'No main characters in this pa
 ${world ? `Setting / objects:\n${world}` : ''}
 ${refs.continuityIndex ? `Reference image ${refs.continuityIndex} is the previous panel of the same scene: keep environment, lighting and outfits continuous, but use a new composition as described.` : ''}
 ${refs.bubbleArea ? `Leave some calm empty space in the ${refs.bubbleArea} of the image for speech bubbles that will be added later.` : ''}
+${styleRule(refs.style)}
 ${BW_RULES}`;
 }
 
 export function panelRefinePrompt(instruction: string, refs: PanelRefs): string {
   const chars = refs.characters
     .filter((x) => x.refIndex)
-    .map(({ c, refIndex }) => `${c.name} must match reference image ${refIndex}`)
+    .map(({ look, refIndex }) => `${look.name} must match reference image ${refIndex}`)
     .join('; ');
   return `Edit image 1 (a manga panel): ${instruction}.
 Keep the composition, art style and everything not mentioned unchanged. ${chars ? `${chars}.` : ''}
+${styleRule(refs.style)}
 ${BW_RULES}`;
 }
 
@@ -314,7 +383,9 @@ interface PanelSnap {
   shot: string;
   characterIds: string[];
   worldIds: string[];
-  dialogue: { speakerId: string | null; kind: string; text: string }[];
+  /** Only present when set, so baselines from before v3 still compare equal. */
+  variantIds?: Record<string, string>;
+  dialogue: { speakerId: string | null; kind: string; text: string; system?: Dialogue['system'] }[];
   sfx: string;
 }
 
@@ -327,7 +398,8 @@ export function snapshotChapter(ch: Chapter): string {
       shot: pn.shot,
       characterIds: [...pn.characterIds],
       worldIds: [...pn.worldIds],
-      dialogue: pn.dialogue.map((d: Dialogue) => ({ speakerId: d.speakerId, kind: d.kind, text: d.text })),
+      ...(Object.keys(pn.variantIds ?? {}).length ? { variantIds: { ...pn.variantIds } } : {}),
+      dialogue: pn.dialogue.map((d: Dialogue) => ({ speakerId: d.speakerId, kind: d.kind, text: d.text, ...(d.system ? { system: d.system } : {}) })),
       sfx: pn.sfx,
     })),
   }));

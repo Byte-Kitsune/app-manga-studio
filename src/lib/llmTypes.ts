@@ -72,8 +72,8 @@ export interface SettingsUpdate {
 // ---------------------------------------------------------------- image generation
 
 export type GenerateTarget =
-  | { kind: 'character'; characterId: string }
-  | { kind: 'world'; worldId: string }
+  | { kind: 'character'; characterId: string; variantId?: string }
+  | { kind: 'world'; worldId: string; variantId?: string }
   | { kind: 'panel'; chapterId: string; panelId: string };
 
 export type GenerateRequest = GenerateTarget & {

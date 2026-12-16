@@ -7,6 +7,16 @@ export const characters: Messages['characters'] = {
   unnamed: '(ohne Namen)',
   emptyList: 'Lege deine erste Figur an.',
   noneSelected: 'Keine Figur ausgewählt.',
+  variantCount_one: '{count} Variante',
+  variantCount_other: '{count} Varianten',
+  variants: {
+    title: 'Aussehen',
+    hint: 'Basis-Aussehen plus Varianten (Alter, Outfits, Formen). Jede Variante bekommt ein eigenes Sheet; Panels wählen, welches Aussehen sie zeigen.',
+    base: 'Basis ★',
+    defaultName: 'Variante {n}',
+    appearancePlaceholder: 'z. B. 18, schlank aber zäh, dieselben weißen Haare jetzt zusammengebunden, vernarbte Hände…',
+    fromBase: 'Noch kein Sheet für diese Variante – Panels nutzen bis dahin das Basis-Sheet. Neue Varianten-Sheets bekommen das Basis-Sheet als Referenz, damit die Figur wiedererkennbar bleibt.',
+  },
   editor: {
     fallbackTitle: 'Figur',
     delete: 'Löschen',
@@ -40,6 +50,8 @@ export const characters: Messages['characters'] = {
     upload: 'Bild hochladen',
     job: 'Charaktersheet „{name}“',
     cost: 'Sheet: {name}',
+    variantTitle: 'Sheet: {name}',
+    variantEmpty: 'Noch kein Sheet für diese Variante.',
     needAppearance: 'Bitte zuerst das Aussehen beschreiben.',
     versions: 'Versionen ({count}) – Klick = als Haupt-Sheet verwenden (★)',
     enlarge: 'Groß',
@@ -57,6 +69,7 @@ export const characters: Messages['characters'] = {
   },
   notes: {
     newSheet: 'Neues Sheet',
+    newVariantSheet: 'Neues Sheet ({variant})',
     refined: 'Nachgebessert: {instruction}',
     uploaded: 'Hochgeladen: {file}',
   },

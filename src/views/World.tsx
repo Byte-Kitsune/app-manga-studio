@@ -1,14 +1,33 @@
-import { useRef, useState } from 'react';
+import { useState } from 'react';
 import { useStore } from '../store';
-import type { ImageRef, WorldEntry, WorldKind } from '../types';
-import { WORLD_KINDS, uid } from '../types';
-import { Empty, Field, Lightbox, NumSelect, TextArea, TextInput, Thumb } from '../ui';
-import { estimateImageCost } from '../lib/cost';
-import { uploadImage } from '../lib/api';
+import type { ImageRef, Variant, WorldEntry, WorldKind } from '../types';
+import { newVariant, newWorldEntry, VISUAL_WORLD_KINDS, WORLD_KINDS } from '../types';
+import { Empty, Field, TextArea, TextInput, Thumb } from '../ui';
 import { llm, parseJson } from '../lib/llm';
 import { STORY_SYSTEM, worldDraftPrompt } from '../lib/prompts';
+import { createsCycle, removeVariant, removeWorldEntry } from '../lib/projectOps';
 import { t } from '../i18n';
 import { worldKindLabel } from '../i18n/labels';
+import { ImageGallery, VariantFields, VariantTabs, withoutImage } from './shared';
+
+/** Entries in tree order (children under their parent) with their depth. */
+function treeOrder(list: WorldEntry[]): { w: WorldEntry; depth: number }[] {
+  const ids = new Set(list.map((w) => w.id));
+  const children = new Map<string | null, WorldEntry[]>();
+  for (const w of list) {
+    const parent = w.parentId && ids.has(w.parentId) ? w.parentId : null;
+    children.set(parent, [...(children.get(parent) ?? []), w]);
+  }
+  const out: { w: WorldEntry; depth: number }[] = [];
+  const walk = (parent: string | null, depth: number) => {
+    for (const w of children.get(parent) ?? []) {
+      out.push({ w, depth });
+      if (depth < 20) walk(w.id, depth + 1);
+    }
+  };
+  walk(null, 0);
+  return out;
+}
 
 export function WorldView() {
   const { project, update } = useStore();
@@ -17,14 +36,14 @@ export function WorldView() {
   const selected = project.world.find((w) => w.id === selectedId) ?? null;
 
   const add = () => {
-    const w: WorldEntry = { id: uid(), kind: filter === 'all' ? 'location' : filter, name: t('world.defaultName'), description: '', visual: '', images: [] };
+    const w = newWorldEntry({ kind: filter === 'all' ? 'location' : filter, name: t('world.defaultName') });
     update((d) => {
       d.world.push(w);
     });
     setSelectedId(w.id);
   };
 
-  const list = project.world.filter((w) => filter === 'all' || w.kind === filter);
+  const list = filter === 'all' ? treeOrder(project.world) : project.world.filter((w) => w.kind === filter).map((w) => ({ w, depth: 0 }));
 
   return (
     <div className="split">
@@ -41,14 +60,22 @@ export function WorldView() {
             </option>
           ))}
         </select>
-        {list.map((w) => {
+        {list.map(({ w, depth }) => {
           const img = w.images.find((i) => i.id === w.canonicalImageId);
           return (
-            <div key={w.id} className={`list-item ${w.id === selectedId ? 'active' : ''}`} onClick={() => setSelectedId(w.id)}>
+            <div
+              key={w.id}
+              className={`list-item ${w.id === selectedId ? 'active' : ''}`}
+              style={{ paddingLeft: 6 + depth * 14 }}
+              onClick={() => setSelectedId(w.id)}
+            >
               {img ? <Thumb img={img} className="mini" /> : <div className="thumb mini thumb-empty">·</div>}
               <div>
                 <div className="li-title">{w.name}</div>
-                <div className="li-sub">{worldKindLabel(w.kind)}</div>
+                <div className="li-sub">
+                  {worldKindLabel(w.kind)}
+                  {w.variants.length > 0 && ` · ${t('world.variantCount', { count: w.variants.length })}`}
+                </div>
               </div>
             </div>
           );
@@ -61,23 +88,21 @@ export function WorldView() {
 }
 
 function WorldEditor({ w }: { w: WorldEntry }) {
-  const { project, update, run, settings, addCost, generate: generateOnServer } = useStore();
+  const { project, update, run, addCost, generate: generateOnServer } = useStore();
   const [idea, setIdea] = useState('');
-  const [variants, setVariants] = useState(1);
-  const [lightbox, setLightbox] = useState<ImageRef | null>(null);
-  const fileRef = useRef<HTMLInputElement>(null);
-  const visualKind = w.kind === 'location' || w.kind === 'object' || w.kind === 'creature' || w.kind === 'faction';
+  const [variantId, setVariantId] = useState<string | null>(null);
+  const variant = w.variants.find((v) => v.id === variantId) ?? null;
+  const visualKind = VISUAL_WORLD_KINDS.includes(w.kind);
 
-  const set = (patch: Partial<WorldEntry>) =>
+  const mutate = (fn: (e: WorldEntry) => void) =>
     update((d) => {
-      Object.assign(d.world.find((x) => x.id === w.id)!, patch);
+      fn(d.world.find((x) => x.id === w.id)!);
     });
-
-  const addImages = (imgs: ImageRef[]) =>
-    update((d) => {
-      const e = d.world.find((x) => x.id === w.id)!;
-      e.images.unshift(...imgs);
-      if (!e.canonicalImageId) e.canonicalImageId = imgs[0].id;
+  const set = (patch: Partial<WorldEntry>) => mutate((e) => Object.assign(e, patch));
+  const mutateVariant = (fn: (v: Variant) => void) =>
+    mutate((e) => {
+      const v = e.variants.find((x) => x.id === variantId);
+      if (v) fn(v);
     });
 
   const draft = () =>
@@ -88,21 +113,25 @@ function WorldEditor({ w }: { w: WorldEntry }) {
       set({ name: r.name || w.name, description: r.description ?? w.description, visual: r.visual ?? w.visual });
     });
 
-  const generate = () =>
-    run(t('world.image.job', { name: w.name }), async () => {
+  const generate = (count: number) =>
+    run(t('world.image.job', { name: variant ? `${w.name} (${variant.name})` : w.name }), async () => {
       // The server generates, attaches the images and books the cost.
-      await generateOnServer({ kind: 'world', worldId: w.id, numImages: variants });
+      await generateOnServer({ kind: 'world', worldId: w.id, variantId: variant?.id, numImages: count });
     });
+
+  const addVariant = () => {
+    const v = newVariant({ name: t('world.variants.defaultName', { n: w.variants.length + 1 }) });
+    mutate((e) => void e.variants.push(v));
+    setVariantId(v.id);
+  };
 
   const remove = () => {
     if (!confirm(t('world.editor.confirmDelete', { name: w.name }))) return;
-    update((d) => {
-      d.world = d.world.filter((x) => x.id !== w.id);
-      d.chapters.forEach((ch) => ch.pages.forEach((pg) => pg.panels.forEach((pn) => (pn.worldIds = pn.worldIds.filter((id) => id !== w.id)))));
-    });
+    update((d) => removeWorldEntry(d, w.id));
   };
 
-  const canonical = w.images.find((i) => i.id === w.canonicalImageId);
+  const parentOptions = project.world.filter((x) => x.id !== w.id && !createsCycle(project, w.id, x.id));
+  const children = project.world.filter((x) => x.parentId === w.id);
 
   return (
     <div className="editor">
@@ -128,6 +157,17 @@ function WorldEditor({ w }: { w: WorldEntry }) {
               </select>
             </Field>
           </div>
+          <Field label={t('world.fields.parent')} hint={t('world.fields.parentHint')}>
+            <select value={w.parentId ?? ''} onChange={(e) => set({ parentId: e.target.value || null })}>
+              <option value="">{t('world.fields.noParent')}</option>
+              {parentOptions.map((x) => (
+                <option key={x.id} value={x.id}>
+                  {x.name} ({worldKindLabel(x.kind)})
+                </option>
+              ))}
+            </select>
+          </Field>
+          {children.length > 0 && <p className="hint">{t('world.fields.children', { names: children.map((x) => x.name).join(', ') })}</p>}
           <Field label={t('world.fields.description')} hint={t('world.fields.descriptionHint')}>
             <TextArea value={w.description} onChange={(v) => set({ description: v })} rows={6} />
           </Field>
@@ -146,64 +186,50 @@ function WorldEditor({ w }: { w: WorldEntry }) {
         <div>
           {visualKind ? (
             <>
-              <h3>{t('world.image.title')}</h3>
-              {canonical ? (
-                <Thumb img={canonical} className="hero" onClick={() => setLightbox(canonical)} />
-              ) : (
-                <Empty>{t('world.image.empty')}</Empty>
-              )}
-              <div className="toolbar">
-                <button className="primary" onClick={generate}>
-                  {t('world.image.generate')}
-                </button>
-                <NumSelect value={variants} onChange={setVariants} options={[1, 2, 3, 4]} />
-                <span className="cost">≈ ${estimateImageCost(settings, variants).toFixed(2)}</span>
-                <button className="ghost" onClick={() => fileRef.current?.click()}>
-                  {t('world.image.upload')}
-                </button>
-                <input
-                  ref={fileRef}
-                  type="file"
-                  accept="image/*"
-                  hidden
-                  onChange={async (e) => {
-                    const f = e.target.files?.[0];
-                    if (f) addImages([await uploadImage(f, f.name)]);
+              <h3>{t('world.variants.title')}</h3>
+              <p className="hint">{t('world.variants.hint')}</p>
+              <VariantTabs variants={w.variants} activeId={variant?.id ?? null} onSelect={setVariantId} onAdd={addVariant} baseLabel={t('world.variants.base')} />
+              {variant && (
+                <VariantFields
+                  v={variant}
+                  withOutfit={false}
+                  onChange={(patch) => mutateVariant((v) => Object.assign(v, patch))}
+                  onRemove={() => {
+                    if (!confirm(t('common.variants.confirmDelete', { name: variant.name }))) return;
+                    update((d) => removeVariant(d, w.id, variant.id));
+                    setVariantId(null);
                   }}
+                  appearancePlaceholder={t('world.variants.appearancePlaceholder')}
                 />
-              </div>
-              <div className="thumb-grid">
-                {w.images.map((i) => (
-                  <div key={i.id} className="thumb-wrap">
-                    <Thumb img={i} selected={i.id === w.canonicalImageId} onClick={() => set({ canonicalImageId: i.id })} />
-                    <div className="thumb-actions">
-                      <button className="ghost tiny" onClick={() => setLightbox(i)}>
-                        {t('world.image.enlarge')}
-                      </button>
-                      <button
-                        className="ghost tiny"
-                        title={t('world.image.remove')}
-                        onClick={() =>
-                          update((d) => {
-                            const e = d.world.find((x) => x.id === w.id)!;
-                            e.images = e.images.filter((x) => x.id !== i.id);
-                            if (e.canonicalImageId === i.id) e.canonicalImageId = e.images[0]?.id;
-                          })
-                        }
-                      >
-                        ✕
-                      </button>
-                    </div>
-                  </div>
-                ))}
-              </div>
+              )}
+              <h3>{variant ? t('world.image.variantTitle', { name: variant.name }) : t('world.image.title')}</h3>
+              {variant && !variant.images.length && <p className="hint">{t('world.variants.fromBase')}</p>}
+              <ImageGallery
+                images={variant ? variant.images : w.images}
+                mainId={variant ? variant.canonicalImageId : w.canonicalImageId}
+                onSelect={(id) => (variant ? mutateVariant((v) => void (v.canonicalImageId = id)) : set({ canonicalImageId: id }))}
+                onRemove={(id) => (variant ? mutateVariant((v) => withoutImage(v, id)) : mutate((e) => withoutImage(e, id)))}
+                onAdd={(imgs: ImageRef[]) =>
+                  variant
+                    ? mutateVariant((v) => {
+                        v.images.unshift(...imgs);
+                        v.canonicalImageId ??= imgs[0].id;
+                      })
+                    : mutate((e) => {
+                        e.images.unshift(...imgs);
+                        e.canonicalImageId ??= imgs[0].id;
+                      })
+                }
+                onGenerate={generate}
+                generateLabel={t('world.image.generate')}
+                emptyText={t('world.image.empty')}
+              />
             </>
           ) : (
             <Empty>{t('world.image.noImage')}</Empty>
           )}
         </div>
       </div>
-      <Lightbox img={lightbox} onClose={() => setLightbox(null)} />
     </div>
   );
 }

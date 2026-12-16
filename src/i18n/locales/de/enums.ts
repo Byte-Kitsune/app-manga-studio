@@ -16,7 +16,9 @@ export const enums: Messages['enums'] = {
   worldKinds: {
     location: 'Ort',
     faction: 'Fraktion / Gruppe',
+    people: 'Volk / Rasse',
     object: 'Objekt / Artefakt',
+    item: 'Item / Ausrüstung',
     creature: 'Kreatur',
     lore: 'Lore / Geschichte',
     rule: 'Regel / Magiesystem',
@@ -27,6 +29,7 @@ export const enums: Messages['enums'] = {
     thought: 'Gedanke',
     shout: 'Schrei',
     narration: 'Erzählbox',
+    system: 'System-Fenster',
   },
   layouts: {
     '1-splash': 'Splash',

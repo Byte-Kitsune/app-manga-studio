@@ -24,6 +24,7 @@ export const lib: Messages['lib'] = {
     panelNotFound: 'Panel nicht gefunden.',
     characterNotFound: 'Figur nicht gefunden.',
     worldNotFound: 'Welteintrag nicht gefunden.',
+    variantNotFound: 'Variante nicht gefunden.',
     noDescription: 'Das Panel hat noch keine Bildbeschreibung.',
     noSelectedImage: 'Kein ausgewähltes Bild zum Nachbessern.',
     panelNote: 'Seite {page}, Panel {panel}',

@@ -13,9 +13,9 @@ import { getSettings, mutateProject, requireProject } from './storage.ts';
 function pickTarget(req: GenerateRequest): GenerateTarget {
   switch (req.kind) {
     case 'character':
-      return { kind: 'character', characterId: req.characterId };
+      return { kind: 'character', characterId: req.characterId, variantId: req.variantId || undefined };
     case 'world':
-      return { kind: 'world', worldId: req.worldId };
+      return { kind: 'world', worldId: req.worldId, variantId: req.variantId || undefined };
     case 'panel':
       return { kind: 'panel', chapterId: req.chapterId, panelId: req.panelId };
     default:

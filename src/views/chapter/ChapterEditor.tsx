@@ -233,6 +233,23 @@ function ChapterWorkspace({ chapter, chIndex }: { chapter: Chapter; chIndex: num
               <TextArea value={chapter.goal} onChange={(v) => setChapter((ch) => void (ch.goal = v))} rows={3} />
             </Field>
             <div className="row">
+              {project.arcs.length > 0 && (
+                <Field label={t('story.chapters.arc')}>
+                  <select value={chapter.arcId ?? ''} onChange={(e) => setChapter((ch) => void (ch.arcId = e.target.value || null))}>
+                    <option value="">{t('story.arcs.noArc')}</option>
+                    {project.arcs.map((a) => (
+                      <option key={a.id} value={a.id}>
+                        {a.title}
+                      </option>
+                    ))}
+                  </select>
+                </Field>
+              )}
+              <Field label={t('story.chapters.timeframe')}>
+                <TextInput value={chapter.timeframe} onChange={(v) => setChapter((ch) => void (ch.timeframe = v))} placeholder={t('story.chapters.timeframePlaceholder')} />
+              </Field>
+            </div>
+            <div className="row">
               <Field label={t('chapter.draft.wishes')}>
                 <TextInput value={wishes} onChange={setWishes} placeholder={t('chapter.draft.wishesPlaceholder')} />
               </Field>

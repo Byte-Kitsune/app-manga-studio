@@ -11,9 +11,10 @@ import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
 import * as z from 'zod';
-import type { Chapter, Character, ImageRef, Page, Panel, Project, WorldEntry } from '../src/types.ts';
-import { DIALOGUE_KINDS, SHOTS, uid } from '../src/types.ts';
-import { cleanDialogue, cleanIds, cleanShot, panelFromRaw, type RawPanel } from '../src/lib/sanitize.ts';
+import type { Chapter, Character, ImageRef, Page, Panel, Project, Variant, WorldEntry } from '../src/types.ts';
+import { DIALOGUE_KINDS, SHOTS, WORLD_KINDS, newArc, newChapter, newCharacter, newVariant, newWorldEntry, uid } from '../src/types.ts';
+import { cleanDialogue, cleanIds, cleanShot, cleanVariantIds, panelFromRaw, type RawPanel } from '../src/lib/sanitize.ts';
+import { allImages, createsCycle, removeArc, removeCharacter, removeStatusSnapshot, removeVariant, removeWorldEntry } from '../src/lib/projectOps.ts';
 import { LAYOUTS, layoutsFor } from '../src/lib/layouts.ts';
 import { findPanel } from '../src/lib/imageJobs.ts';
 import type { GenerateRequest } from '../src/lib/llmTypes.ts';
@@ -22,8 +23,9 @@ import { getProject, mutateProject, readImageFile, requireProject, sniffImageTyp
 
 const SOURCE = 'mcp';
 
-const INSTRUCTIONS = `Manga Studio holds ONE black-and-white manga project: a story bible, characters, world entries
-(locations, factions, objects, creatures, lore, rules) and chapters made of pages → panels → dialogue.
+const INSTRUCTIONS = `Manga Studio holds ONE black-and-white manga project: a story bible (incl. art style and style reference
+images), arcs, characters, world entries (${WORLD_KINDS.map((k) => k.id).join(', ')}; optionally nested via parentId)
+and chapters (assigned to arcs) made of pages → panels → dialogue.
 
 How to work with it:
 - Start with get_overview to see IDs and the current state. Use get_chapter / get_character / get_world_entry for details.
@@ -32,9 +34,14 @@ How to work with it:
 - Character appearance must be concrete and visual (hair, face, build, distinctive marks) – it drives the character sheet,
   which is the consistency reference for every panel. Generate a sheet with generate_character_sheet, inspect it with
   view_image and pick the best one with select_image before generating panels.
-- Panels: 1–3 characters each, describe only what is visible. Never put text into image descriptions – dialogue and SFX
-  are rendered by the app. Shots: ${SHOTS.map((s) => s.id).join(', ')}.
-- Image generation costs real money (≈ $0.08 per image at 1K) – generate one variant unless asked otherwise.
+- Variants: characters (ages, outfits, forms) and visual world entries (e.g. potion grades) can have variants with their own
+  appearance and reference image (create_variant; generate with variantId – the base image is used as reference so the design
+  stays consistent). Panels pick a variant per character/world entry via variantIds.
+- Status windows: characters have status snapshots (set_status: grouped fields; hidden fields only show in the "full" view).
+  A dialogue of kind "system" is a game-UI window drawn by the app: title + text lines, optionally a status snapshot.
+- Panels: 1–3 characters each, describe only what is visible. Never put text into image descriptions – dialogue, SFX and
+  system windows are rendered by the app. Shots: ${SHOTS.map((s) => s.id).join(', ')}.
+- Image generation costs real money (≈ $0.08 per image at 1K) – generate one image unless asked otherwise.
 - The user may have the app open at the same time; your changes appear there live.`;
 
 // ---------------------------------------------------------------- helpers
@@ -60,8 +67,29 @@ function worldOf(p: Project, id: string): WorldEntry {
   if (!w) throw new ToolError(`World entry ${id} not found.`);
   return w;
 }
+/** Character or world entry that owns variants. */
+function ownerOf(p: Project, id: string): Character | WorldEntry {
+  const o = p.characters.find((x) => x.id === id) ?? p.world.find((x) => x.id === id);
+  if (!o) throw new ToolError(`No character or world entry with ID ${id}.`);
+  return o;
+}
+function variantOf(owner: Character | WorldEntry, variantId: string): Variant {
+  const v = owner.variants.find((x) => x.id === variantId);
+  if (!v) throw new ToolError(`Variant ${variantId} not found on ${owner.name}.`);
+  return v;
+}
+function checkParent(p: Project, id: string, parentId: string | null | undefined) {
+  if (!parentId) return;
+  worldOf(p, parentId);
+  if (createsCycle(p, id, parentId)) throw new ToolError('That parent would create a cycle.');
+}
+function checkArc(p: Project, arcId: string | null | undefined) {
+  if (arcId && !p.arcs.some((a) => a.id === arcId)) throw new ToolError(`Arc ${arcId} not found.`);
+}
 
 const imageSummary = (imgs: ImageRef[]) => imgs.map((i) => ({ id: i.id, note: i.note, createdAt: new Date(i.createdAt).toISOString() }));
+
+const variantView = (v: Variant) => ({ ...v, images: imageSummary(v.images), mainImageId: v.canonicalImageId ?? null, canonicalImageId: undefined });
 
 function panelView(pn: Panel) {
   return {
@@ -70,7 +98,8 @@ function panelView(pn: Panel) {
     shot: pn.shot,
     characterIds: pn.characterIds,
     worldIds: pn.worldIds,
-    dialogue: pn.dialogue.map((d) => ({ id: d.id, speakerId: d.speakerId, kind: d.kind, text: d.text })),
+    variantIds: pn.variantIds,
+    dialogue: pn.dialogue.map((d) => ({ id: d.id, speakerId: d.speakerId, kind: d.kind, text: d.text, ...(d.system ? { system: d.system } : {}) })),
     sfx: pn.sfx,
     useContinuity: pn.useContinuity,
     selectedImageId: pn.selectedImageId ?? null,
@@ -123,12 +152,17 @@ async function generate(req: GenerateRequest, preview: boolean): Promise<CallToo
 
 const shotIds = SHOTS.map((s) => s.id) as [string, ...string[]];
 const dialogueKinds = DIALOGUE_KINDS.map((k) => k.id) as [string, ...string[]];
-const worldKinds = ['location', 'faction', 'object', 'creature', 'lore', 'rule', 'other'] as const;
+const worldKinds = WORLD_KINDS.map((k) => k.id) as [string, ...string[]];
 
 const dialogueInput = z.object({
-  speakerId: z.string().nullable().optional().describe('Character ID; null/omitted for narration'),
-  kind: z.enum(dialogueKinds).optional().describe('speech | thought | narration | shout'),
-  text: z.string().describe('Short line, max. ~20 words'),
+  speakerId: z.string().nullable().optional().describe('Character ID; null/omitted for narration and system windows'),
+  kind: z.enum(dialogueKinds).optional().describe(dialogueKinds.join(' | ')),
+  text: z.string().describe('Short line, max. ~20 words. For "system": the window lines, separated by \\n'),
+  title: z.string().optional().describe('kind "system" only: window header, e.g. STATUS, NEW SKILL, QUEST'),
+  status: z
+    .object({ characterId: z.string(), snapshotId: z.string(), full: z.boolean().default(false).describe('Also show hidden fields') })
+    .optional()
+    .describe('kind "system" only: show this status snapshot in the window'),
 });
 
 const panelFields = {
@@ -136,6 +170,7 @@ const panelFields = {
   shot: z.enum(shotIds).optional(),
   characterIds: z.array(z.string()).optional().describe('1–3 character IDs in frame'),
   worldIds: z.array(z.string()).optional().describe('Location/world entry IDs'),
+  variantIds: z.record(z.string(), z.string()).optional().describe('Character/world entry ID → variant ID shown in this panel'),
   dialogue: z.array(dialogueInput).optional(),
   sfx: z.string().optional().describe('Sound effect, rendered by the app'),
 };
@@ -162,9 +197,24 @@ const worldFields = {
   name: z.string().optional(),
   description: z.string().optional(),
   visual: z.string().optional().describe('What it looks like – used for image prompts'),
+  parentId: z.string().nullable().optional().describe('World entry this one belongs to / lies in (null = top level)'),
 };
 
-const variants = z.number().int().min(1).max(4).default(1).describe('Number of image variants (each costs money)');
+const variantFields = {
+  name: z.string().optional().describe('e.g. "Child (8–10)", "Low grade"'),
+  appearance: z.string().optional().describe('Full visual description of this variant (empty = like the base)'),
+  outfit: z.string().optional().describe('Characters only: outfit of this variant (empty = base outfit)'),
+  notes: z.string().optional(),
+};
+
+const statusFieldInput = z.object({
+  group: z.string().default('').describe('Section, e.g. "Levels", "Attributes", "Skills", "Unique"'),
+  label: z.string(),
+  value: z.string(),
+  hidden: z.boolean().default(false).describe('Only visible in the full view (e.g. via unique sight)'),
+});
+
+const count = z.number().int().min(1).max(4).default(1).describe('Number of images to generate (each costs money)');
 const preview = z.boolean().default(true).describe('Return the generated images so you can look at them');
 
 // ---------------------------------------------------------------- server
@@ -181,15 +231,34 @@ function createServer(): McpServer {
       if (!p) return text({ revision, project: null, hint: 'No project yet – any write creates one.' });
       return text({
         revision,
-        story: p.story,
-        characters: p.characters.map((c) => ({ id: c.id, name: c.name, role: c.role, sheets: c.sheets.length, mainSheetId: c.canonicalSheetId ?? null })),
-        world: p.world.map((w) => ({ id: w.id, kind: w.kind, name: w.name, images: w.images.length, mainImageId: w.canonicalImageId ?? null })),
+        story: { ...p.story, styleRefs: p.story.styleRefs.map((i) => i.id) },
+        arcs: p.arcs,
+        characters: p.characters.map((c) => ({
+          id: c.id,
+          name: c.name,
+          role: c.role,
+          sheets: c.sheets.length,
+          mainSheetId: c.canonicalSheetId ?? null,
+          variants: c.variants.map((v) => ({ id: v.id, name: v.name, mainImageId: v.canonicalImageId ?? null })),
+          statuses: c.statuses.map((s) => ({ id: s.id, label: s.label })),
+        })),
+        world: p.world.map((w) => ({
+          id: w.id,
+          kind: w.kind,
+          name: w.name,
+          parentId: w.parentId,
+          images: w.images.length,
+          mainImageId: w.canonicalImageId ?? null,
+          variants: w.variants.map((v) => ({ id: v.id, name: v.name, mainImageId: v.canonicalImageId ?? null })),
+        })),
         chapters: p.chapters.map((ch, i) => {
           const panels = ch.pages.flatMap((pg) => pg.panels);
           return {
             id: ch.id,
             number: i + 1,
             title: ch.title,
+            arcId: ch.arcId,
+            timeframe: ch.timeframe,
             goal: ch.goal,
             hasSummary: Boolean(ch.summary.trim()),
             pages: ch.pages.length,
@@ -229,7 +298,7 @@ function createServer(): McpServer {
     { description: 'All fields of a character plus its sheet images.', inputSchema: { characterId: z.string() }, annotations: { readOnlyHint: true } },
     async ({ characterId }) => {
       const c = characterOf(await requireProject(), characterId);
-      return text({ ...c, sheets: imageSummary(c.sheets), mainSheetId: c.canonicalSheetId ?? null, canonicalSheetId: undefined });
+      return text({ ...c, sheets: imageSummary(c.sheets), mainSheetId: c.canonicalSheetId ?? null, canonicalSheetId: undefined, variants: c.variants.map(variantView) });
     },
   );
 
@@ -239,7 +308,7 @@ function createServer(): McpServer {
     async (args) => {
       const id = uid();
       await mutateProject((d) => {
-        d.characters.push({ id, name: args.name, role: '', appearance: '', outfit: '', personality: '', backstory: '', notes: '', sheets: [], ...defined(args) });
+        d.characters.push(newCharacter({ ...defined(args), id }));
       }, SOURCE);
       return text({ id });
     },
@@ -251,7 +320,7 @@ function createServer(): McpServer {
     async ({ characterId, ...fields }) => {
       const { project } = await mutateProject((d) => Object.assign(characterOf(d, characterId), defined(fields)), SOURCE);
       const c = characterOf(project, characterId);
-      return text({ ...c, sheets: c.sheets.length });
+      return text({ ...c, sheets: c.sheets.length, variants: c.variants.length, statuses: c.statuses.length });
     },
   );
 
@@ -261,17 +330,7 @@ function createServer(): McpServer {
     async ({ characterId }) => {
       await mutateProject((d) => {
         characterOf(d, characterId);
-        d.characters = d.characters.filter((x) => x.id !== characterId);
-        d.chapters.forEach((ch) =>
-          ch.pages.forEach((pg) =>
-            pg.panels.forEach((pn) => {
-              pn.characterIds = pn.characterIds.filter((id) => id !== characterId);
-              pn.dialogue.forEach((dl) => {
-                if (dl.speakerId === characterId) dl.speakerId = null;
-              });
-            }),
-          ),
-        );
+        removeCharacter(d as Project, characterId);
       }, SOURCE);
       return text('Deleted.');
     },
@@ -283,17 +342,18 @@ function createServer(): McpServer {
     { description: 'All fields of a world entry plus its images.', inputSchema: { worldEntryId: z.string() }, annotations: { readOnlyHint: true } },
     async ({ worldEntryId }) => {
       const w = worldOf(await requireProject(), worldEntryId);
-      return text({ ...w, images: imageSummary(w.images), mainImageId: w.canonicalImageId ?? null, canonicalImageId: undefined });
+      return text({ ...w, images: imageSummary(w.images), mainImageId: w.canonicalImageId ?? null, canonicalImageId: undefined, variants: w.variants.map(variantView) });
     },
   );
 
   server.registerTool(
     'create_world_entry',
-    { description: 'Create a world entry (location, faction, object, creature, lore, rule, other). Returns its ID.', inputSchema: { ...worldFields, kind: z.enum(worldKinds), name: z.string() } },
+    { description: `Create a world entry (${worldKinds.join(', ')}). Returns its ID.`, inputSchema: { ...worldFields, kind: z.enum(worldKinds), name: z.string() } },
     async (args) => {
       const id = uid();
       await mutateProject((d) => {
-        d.world.push({ id, kind: args.kind, name: args.name, description: '', visual: '', images: [], ...defined(args) });
+        checkParent(d as Project, id, args.parentId);
+        d.world.push(newWorldEntry({ ...(defined(args) as Partial<WorldEntry>), id }));
       }, SOURCE);
       return text({ id });
     },
@@ -303,9 +363,12 @@ function createServer(): McpServer {
     'update_world_entry',
     { description: 'Update fields of a world entry. Only passed fields change.', inputSchema: { worldEntryId: z.string(), ...worldFields } },
     async ({ worldEntryId, ...fields }) => {
-      const { project } = await mutateProject((d) => Object.assign(worldOf(d, worldEntryId), defined(fields)), SOURCE);
+      const { project } = await mutateProject((d) => {
+        checkParent(d as Project, worldEntryId, fields.parentId);
+        Object.assign(worldOf(d, worldEntryId), defined(fields));
+      }, SOURCE);
       const w = worldOf(project, worldEntryId);
-      return text({ ...w, images: w.images.length });
+      return text({ ...w, images: w.images.length, variants: w.variants.length });
     },
   );
 
@@ -315,8 +378,7 @@ function createServer(): McpServer {
     async ({ worldEntryId }) => {
       await mutateProject((d) => {
         worldOf(d, worldEntryId);
-        d.world = d.world.filter((x) => x.id !== worldEntryId);
-        d.chapters.forEach((ch) => ch.pages.forEach((pg) => pg.panels.forEach((pn) => (pn.worldIds = pn.worldIds.filter((id) => id !== worldEntryId)))));
+        removeWorldEntry(d as Project, worldEntryId);
       }, SOURCE);
       return text('Deleted.');
     },
@@ -329,7 +391,7 @@ function createServer(): McpServer {
     async ({ chapterId }) => {
       const p = await requireProject();
       const ch = chapterOf(p, chapterId);
-      return text({ id: ch.id, number: p.chapters.indexOf(ch) + 1, title: ch.title, goal: ch.goal, summary: ch.summary, pages: ch.pages.map(pageView) });
+      return text({ id: ch.id, number: p.chapters.indexOf(ch) + 1, title: ch.title, arcId: ch.arcId, timeframe: ch.timeframe, goal: ch.goal, summary: ch.summary, pages: ch.pages.map(pageView) });
     },
   );
 
@@ -340,13 +402,16 @@ function createServer(): McpServer {
       inputSchema: {
         title: z.string(),
         goal: z.string().optional().describe('What should happen in this chapter (bullet points are fine)'),
+        arcId: z.string().nullable().optional(),
+        timeframe: z.string().optional().describe('In-story time, e.g. "Age 8"'),
         afterChapterId: z.string().optional().describe('Insert after this chapter; default: at the end'),
       },
     },
-    async ({ title, goal, afterChapterId }) => {
+    async ({ title, goal, arcId, timeframe, afterChapterId }) => {
       const id = uid();
       await mutateProject((d) => {
-        const ch: Chapter = { id, title, goal: goal ?? '', summary: '', pages: [] };
+        checkArc(d as Project, arcId);
+        const ch: Chapter = newChapter({ id, title, goal: goal ?? '', arcId: arcId ?? null, timeframe: timeframe ?? '' });
         const at = afterChapterId ? d.chapters.findIndex((c) => c.id === afterChapterId) + 1 : d.chapters.length;
         d.chapters.splice(at > 0 ? at : d.chapters.length, 0, ch);
       }, SOURCE);
@@ -357,11 +422,21 @@ function createServer(): McpServer {
   server.registerTool(
     'update_chapter',
     {
-      description: 'Update title, goal or summary of a chapter. The summary is continuity context for later chapters.',
-      inputSchema: { chapterId: z.string(), title: z.string().optional(), goal: z.string().optional(), summary: z.string().optional() },
+      description: 'Update title, goal, summary, arc or time of a chapter. The summary is continuity context for later chapters.',
+      inputSchema: {
+        chapterId: z.string(),
+        title: z.string().optional(),
+        goal: z.string().optional(),
+        summary: z.string().optional(),
+        arcId: z.string().nullable().optional(),
+        timeframe: z.string().optional(),
+      },
     },
     async ({ chapterId, ...fields }) => {
-      await mutateProject((d) => Object.assign(chapterOf(d, chapterId), defined(fields)), SOURCE);
+      await mutateProject((d) => {
+        checkArc(d as Project, fields.arcId);
+        Object.assign(chapterOf(d, chapterId), defined(fields));
+      }, SOURCE);
       return text('Updated.');
     },
   );
@@ -441,7 +516,7 @@ function createServer(): McpServer {
         useContinuity: z.boolean().optional().describe('Send the previous panel as continuity reference'),
       },
     },
-    async ({ chapterId, panelId, description, shot, characterIds, worldIds, dialogue, sfx, useContinuity }) => {
+    async ({ chapterId, panelId, description, shot, characterIds, worldIds, variantIds, dialogue, sfx, useContinuity }) => {
       const { project } = await mutateProject((d) => {
         const f = findPanel(d as Project, chapterId, panelId);
         if (!f) throw new ToolError(`Panel ${panelId} not found in chapter ${chapterId}.`);
@@ -450,10 +525,12 @@ function createServer(): McpServer {
         if (shot !== undefined) pn.shot = cleanShot(shot);
         if (characterIds !== undefined) pn.characterIds = cleanIds(d as Project, characterIds, 'char').slice(0, 3);
         if (worldIds !== undefined) pn.worldIds = cleanIds(d as Project, worldIds, 'world');
+        // Re-validate variant choices: owners may have left the panel.
+        pn.variantIds = cleanVariantIds(d as Project, variantIds ?? pn.variantIds, pn.characterIds, pn.worldIds);
         if (dialogue !== undefined) pn.dialogue = cleanDialogue(d as Project, dialogue);
         if (sfx !== undefined) pn.sfx = sfx;
         if (useContinuity !== undefined) pn.useContinuity = useContinuity;
-        const contentChanged = [description, shot, characterIds, worldIds].some((v) => v !== undefined);
+        const contentChanged = [description, shot, characterIds, worldIds, variantIds].some((v) => v !== undefined);
         if (contentChanged && pn.images.length) pn.imageStale = true;
       }, SOURCE);
       return text(panelView(findPanel(project, chapterId, panelId)!.panel));
@@ -500,17 +577,20 @@ function createServer(): McpServer {
     'generate_character_sheet',
     {
       description:
-        'Generate a character sheet (turnaround + expressions, 16:9, black and white) from the character fields, or refine the main sheet with refineInstruction. New sheets become the main sheet only if none exists yet.',
-      inputSchema: { characterId: z.string(), variants, refineInstruction: z.string().optional(), preview },
+        'Generate a character sheet (turnaround + expressions, 16:9, black and white) from the character fields – or for one of its variants (variantId; the base sheet is used as reference) – or refine the main sheet with refineInstruction. New sheets become the main sheet only if none exists yet.',
+      inputSchema: { characterId: z.string(), variantId: z.string().optional(), count, refineInstruction: z.string().optional(), preview },
     },
-    async ({ characterId, variants: n, refineInstruction, preview: show }) =>
-      generate({ kind: 'character', characterId, numImages: n, refineInstruction }, show),
+    async ({ characterId, variantId, count: n, refineInstruction, preview: show }) =>
+      generate({ kind: 'character', characterId, variantId, numImages: n, refineInstruction }, show),
   );
 
   server.registerTool(
     'generate_world_image',
-    { description: 'Generate a reference image for a world entry (location, object, creature, …).', inputSchema: { worldEntryId: z.string(), variants, preview } },
-    async ({ worldEntryId, variants: n, preview: show }) => generate({ kind: 'world', worldId: worldEntryId, numImages: n }, show),
+    {
+      description: 'Generate a reference image for a world entry (location, object, creature, …) or one of its variants (variantId; the base image is used as reference so the design stays the same).',
+      inputSchema: { worldEntryId: z.string(), variantId: z.string().optional(), count, preview },
+    },
+    async ({ worldEntryId, variantId, count: n, preview: show }) => generate({ kind: 'world', worldId: worldEntryId, variantId, numImages: n }, show),
   );
 
   server.registerTool(
@@ -518,9 +598,9 @@ function createServer(): McpServer {
     {
       description:
         "Generate the image for a panel using the characters' main sheets, the location image and (optionally) the previous panel as references; or refine the selected image with refineInstruction. The newest image becomes the selected one.",
-      inputSchema: { chapterId: z.string(), panelId: z.string(), variants, refineInstruction: z.string().optional(), preview },
+      inputSchema: { chapterId: z.string(), panelId: z.string(), count, refineInstruction: z.string().optional(), preview },
     },
-    async ({ chapterId, panelId, variants: n, refineInstruction, preview: show }) =>
+    async ({ chapterId, panelId, count: n, refineInstruction, preview: show }) =>
       generate({ kind: 'panel', chapterId, panelId, numImages: n, refineInstruction }, show),
   );
 
@@ -553,18 +633,23 @@ function createServer(): McpServer {
   server.registerTool(
     'select_image',
     {
-      description: 'Choose the main sheet of a character, the main image of a world entry, or the selected image of a panel.',
+      description: 'Choose the main sheet of a character, the main image of a world entry, the main image of a variant (with variantId), or the selected image of a panel.',
       inputSchema: {
         imageId: z.string(),
         characterId: z.string().optional(),
         worldEntryId: z.string().optional(),
+        variantId: z.string().optional().describe('With characterId or worldEntryId: select the main image of this variant'),
         chapterId: z.string().optional(),
         panelId: z.string().optional(),
       },
     },
-    async ({ imageId, characterId, worldEntryId, chapterId, panelId }) => {
+    async ({ imageId, characterId, worldEntryId, variantId, chapterId, panelId }) => {
       await mutateProject((d) => {
-        if (characterId) {
+        if (variantId && (characterId || worldEntryId)) {
+          const v = variantOf(ownerOf(d as Project, (characterId ?? worldEntryId)!), variantId);
+          if (!v.images.some((s) => s.id === imageId)) throw new ToolError('Image does not belong to this variant.');
+          v.canonicalImageId = imageId;
+        } else if (characterId) {
           const c = characterOf(d, characterId);
           if (!c.sheets.some((s) => s.id === imageId)) throw new ToolError('Image does not belong to this character.');
           c.canonicalSheetId = imageId;
@@ -579,6 +664,144 @@ function createServer(): McpServer {
         } else throw new ToolError('Pass characterId, worldEntryId, or chapterId + panelId.');
       }, SOURCE);
       return text('Selected.');
+    },
+  );
+
+  // ---- variants
+  server.registerTool(
+    'create_variant',
+    {
+      description:
+        'Add a variant (another look/version with its own reference image) to a character (age, outfit, form) or a visual world entry (e.g. potion grade). Returns its ID.',
+      inputSchema: { ownerId: z.string().describe('Character or world entry ID'), ...variantFields, name: z.string() },
+    },
+    async ({ ownerId, ...fields }) => {
+      const id = uid();
+      await mutateProject((d) => void ownerOf(d as Project, ownerId).variants.push(newVariant({ ...defined(fields), id })), SOURCE);
+      return text({ id });
+    },
+  );
+
+  server.registerTool(
+    'update_variant',
+    { description: 'Update fields of a variant. Only passed fields change.', inputSchema: { ownerId: z.string(), variantId: z.string(), ...variantFields } },
+    async ({ ownerId, variantId, ...fields }) => {
+      const { project } = await mutateProject((d) => Object.assign(variantOf(ownerOf(d as Project, ownerId), variantId), defined(fields)), SOURCE);
+      return text(variantView(variantOf(ownerOf(project, ownerId), variantId)));
+    },
+  );
+
+  server.registerTool(
+    'delete_variant',
+    { description: 'Delete a variant; panels using it fall back to the base look.', inputSchema: { ownerId: z.string(), variantId: z.string() }, annotations: { destructiveHint: true } },
+    async ({ ownerId, variantId }) => {
+      await mutateProject((d) => {
+        variantOf(ownerOf(d as Project, ownerId), variantId);
+        removeVariant(d as Project, ownerId, variantId);
+      }, SOURCE);
+      return text('Deleted.');
+    },
+  );
+
+  // ---- status snapshots
+  server.registerTool(
+    'set_status',
+    {
+      description:
+        "Create or replace a character's status snapshot (the values of their status window at one point in the story). Pass snapshotId to replace an existing one; fields are given in display order and grouped by \"group\". Returns the snapshot ID.",
+      inputSchema: {
+        characterId: z.string(),
+        snapshotId: z.string().optional(),
+        label: z.string().describe('Point in time, e.g. "Age 10"'),
+        fields: z.array(statusFieldInput),
+      },
+    },
+    async ({ characterId, snapshotId, label, fields }) => {
+      const { result } = await mutateProject((d) => {
+        const c = characterOf(d, characterId);
+        const snap = { id: snapshotId ?? uid(), label, fields: fields.map((f) => ({ id: uid(), group: f.group, label: f.label, value: f.value, hidden: f.hidden })) };
+        const i = snapshotId ? c.statuses.findIndex((s) => s.id === snapshotId) : -1;
+        if (snapshotId && i < 0) throw new ToolError(`Status snapshot ${snapshotId} not found.`);
+        if (i >= 0) c.statuses[i] = snap;
+        else c.statuses.push(snap);
+        return snap.id;
+      }, SOURCE);
+      return text({ snapshotId: result });
+    },
+  );
+
+  server.registerTool(
+    'delete_status',
+    { description: 'Delete a status snapshot of a character.', inputSchema: { characterId: z.string(), snapshotId: z.string() }, annotations: { destructiveHint: true } },
+    async ({ characterId, snapshotId }) => {
+      await mutateProject((d) => {
+        if (!characterOf(d, characterId).statuses.some((s) => s.id === snapshotId)) throw new ToolError(`Status snapshot ${snapshotId} not found.`);
+        removeStatusSnapshot(d as Project, characterId, snapshotId);
+      }, SOURCE);
+      return text('Deleted.');
+    },
+  );
+
+  // ---- arcs
+  const arcFields = {
+    title: z.string().optional(),
+    timeframe: z.string().optional().describe('In-story time span, e.g. "Age 0–15"'),
+    summary: z.string().optional(),
+  };
+  server.registerTool(
+    'create_arc',
+    { description: 'Create a story arc (a larger section that chapters belong to). Returns its ID.', inputSchema: { ...arcFields, title: z.string() } },
+    async (args) => {
+      const id = uid();
+      await mutateProject((d) => void d.arcs.push(newArc({ ...defined(args), id })), SOURCE);
+      return text({ id });
+    },
+  );
+
+  server.registerTool(
+    'update_arc',
+    { description: 'Update an arc. Only passed fields change.', inputSchema: { arcId: z.string(), ...arcFields } },
+    async ({ arcId, ...fields }) => {
+      await mutateProject((d) => {
+        const a = d.arcs.find((x) => x.id === arcId);
+        if (!a) throw new ToolError(`Arc ${arcId} not found.`);
+        Object.assign(a, defined(fields));
+      }, SOURCE);
+      return text('Updated.');
+    },
+  );
+
+  server.registerTool(
+    'delete_arc',
+    { description: 'Delete an arc (its chapters stay, without arc).', inputSchema: { arcId: z.string() }, annotations: { destructiveHint: true } },
+    async ({ arcId }) => {
+      await mutateProject((d) => {
+        checkArc(d as Project, arcId);
+        removeArc(d as Project, arcId);
+      }, SOURCE);
+      return text('Deleted.');
+    },
+  );
+
+  // ---- style references
+  server.registerTool(
+    'set_style_references',
+    {
+      description:
+        'Set up to 3 images (any image of the project, by ID) as style references: every generated image copies their drawing style, not their content. An empty list removes them.',
+      inputSchema: { imageIds: z.array(z.string()).max(3) },
+    },
+    async ({ imageIds }) => {
+      await mutateProject((d) => {
+        const all = allImages(d as Project);
+        const refs = imageIds.map((id) => {
+          const img = all.get(id);
+          if (!img) throw new ToolError(`Image ${id} not found in the project.`);
+          return { ...img };
+        });
+        d.story.styleRefs = refs;
+      }, SOURCE);
+      return text('Updated.');
     },
   );
 

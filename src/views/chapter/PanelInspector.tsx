@@ -1,14 +1,16 @@
 import { useState } from 'react';
 import { useStore } from '../../store';
-import type { Dialogue, ImageRef, Panel } from '../../types';
+import type { Dialogue, ImageRef, Panel, Variant } from '../../types';
 import { DIALOGUE_KINDS, SHOTS, uid } from '../../types';
 import { t } from '../../i18n';
 import { dialogueKindLabel, shotLabel } from '../../i18n/labels';
 import { Field, Lightbox, NumSelect, TextArea, TextInput, Thumb } from '../../ui';
 import { estimateImageCost } from '../../lib/cost';
 import { findPanel } from '../../lib/imageJobs';
+import { variantHasImage } from '../../lib/projectOps';
+import { SystemWindowPreview } from '../shared';
 
-const VISUAL_FIELDS: (keyof Panel)[] = ['description', 'shot', 'characterIds', 'worldIds'];
+const VISUAL_FIELDS: (keyof Panel)[] = ['description', 'shot', 'characterIds', 'worldIds', 'variantIds'];
 
 export function usePanelActions(chapterId: string) {
   const { update, run, generate: generateOnServer } = useStore();
@@ -56,6 +58,30 @@ export function PanelInspector({ chapterId, panel, panelNumber, onMove, onDelete
 
   const toggle = (list: string[], id: string) => (list.includes(id) ? list.filter((x) => x !== id) : [...list, id]);
 
+  /** Toggles a character/world entry and drops its variant choice when it leaves the panel. */
+  const toggleIn = (key: 'characterIds' | 'worldIds', id: string) => {
+    const list = toggle(panel[key], id);
+    const variantIds = { ...panel.variantIds };
+    if (!list.includes(id)) delete variantIds[id];
+    set({ [key]: list, variantIds });
+  };
+
+  const setVariant = (ownerId: string, variantId: string) => {
+    const variantIds = { ...panel.variantIds };
+    if (variantId) variantIds[ownerId] = variantId;
+    else delete variantIds[ownerId];
+    set({ variantIds });
+  };
+
+  const setKind = (d: Dialogue, kind: Dialogue['kind']) =>
+    setDialogue(d.id, kind === 'system' ? { kind, speakerId: null, system: d.system ?? { title: 'STATUS' } } : { kind, system: undefined });
+
+  // Entries in this panel that have variants to choose from.
+  const withVariants: { id: string; name: string; variants: Variant[] }[] = [
+    ...panel.characterIds.map((id) => project.characters.find((c) => c.id === id)),
+    ...panel.worldIds.map((id) => project.world.find((w) => w.id === id)),
+  ].flatMap((e) => (e && e.variants.length ? [{ id: e.id, name: e.name, variants: e.variants }] : []));
+
   const missingSheets = panel.characterIds
     .map((id) => project.characters.find((c) => c.id === id))
     .filter((c) => c && !c.canonicalSheetId)
@@ -97,7 +123,7 @@ export function PanelInspector({ chapterId, panel, panelNumber, onMove, onDelete
             <button
               key={c.id}
               className={`chip ${panel.characterIds.includes(c.id) ? 'on' : ''}`}
-              onClick={() => set({ characterIds: toggle(panel.characterIds, c.id) })}
+              onClick={() => toggleIn('characterIds', c.id)}
             >
               {c.name}
             </button>
@@ -109,26 +135,47 @@ export function PanelInspector({ chapterId, panel, panelNumber, onMove, onDelete
       <Field label={t('chapter.inspector.world')}>
         <div className="chips">
           {project.world.map((w) => (
-            <button key={w.id} className={`chip ${panel.worldIds.includes(w.id) ? 'on' : ''}`} onClick={() => set({ worldIds: toggle(panel.worldIds, w.id) })}>
+            <button key={w.id} className={`chip ${panel.worldIds.includes(w.id) ? 'on' : ''}`} onClick={() => toggleIn('worldIds', w.id)}>
               {w.name}
             </button>
           ))}
         </div>
       </Field>
 
+      {withVariants.length > 0 && (
+        <Field label={t('chapter.inspector.looks')} hint={t('chapter.inspector.looksHint')}>
+          {withVariants.map((e) => (
+            <div key={e.id} className="row tight look-row">
+              <span className="look-name">{e.name}</span>
+              <select value={panel.variantIds[e.id] ?? ''} onChange={(ev) => setVariant(e.id, ev.target.value)}>
+                <option value="">{t('chapter.inspector.baseLook')}</option>
+                {e.variants.map((v) => (
+                  <option key={v.id} value={v.id}>
+                    {v.name}
+                    {variantHasImage(v) ? '' : ` ${t('chapter.inspector.noVariantImage')}`}
+                  </option>
+                ))}
+              </select>
+            </div>
+          ))}
+        </Field>
+      )}
+
       <h4>{t('chapter.inspector.text')}</h4>
       {panel.dialogue.map((d) => (
         <div key={d.id} className="dialogue-row">
           <div className="row tight">
-            <select value={d.speakerId ?? ''} onChange={(e) => setDialogue(d.id, { speakerId: e.target.value || null })}>
-              <option value="">{t('chapter.inspector.narrator')}</option>
-              {project.characters.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.name}
-                </option>
-              ))}
-            </select>
-            <select value={d.kind} onChange={(e) => setDialogue(d.id, { kind: e.target.value as Dialogue['kind'] })}>
+            {d.kind !== 'system' && (
+              <select value={d.speakerId ?? ''} onChange={(e) => setDialogue(d.id, { speakerId: e.target.value || null })}>
+                <option value="">{t('chapter.inspector.narrator')}</option>
+                {project.characters.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.name}
+                  </option>
+                ))}
+              </select>
+            )}
+            <select value={d.kind} onChange={(e) => setKind(d, e.target.value as Dialogue['kind'])}>
               {DIALOGUE_KINDS.map((k) => (
                 <option key={k.id} value={k.id}>
                   {dialogueKindLabel(k.id)}
@@ -142,7 +189,14 @@ export function PanelInspector({ chapterId, panel, panelNumber, onMove, onDelete
               ✕
             </button>
           </div>
-          <TextArea value={d.text} onChange={(v) => setDialogue(d.id, { text: v })} rows={2} />
+          {d.kind === 'system' && <SystemFields d={d} onChange={(system) => setDialogue(d.id, { system })} />}
+          <TextArea
+            value={d.text}
+            onChange={(v) => setDialogue(d.id, { text: v })}
+            rows={d.kind === 'system' ? 3 : 2}
+            placeholder={d.kind === 'system' ? t('chapter.inspector.system.textPlaceholder') : undefined}
+          />
+          {d.kind === 'system' && <SystemWindowPreview project={project} dialogue={d} width={300} />}
         </div>
       ))}
       <button
@@ -208,6 +262,58 @@ export function PanelInspector({ chapterId, panel, panelNumber, onMove, onDelete
         </div>
       )}
       <Lightbox img={lightbox} onClose={() => setLightbox(null)} />
+    </div>
+  );
+}
+
+function SystemFields({ d, onChange }: { d: Dialogue; onChange: (s: NonNullable<Dialogue['system']>) => void }) {
+  const { project } = useStore();
+  const sys = d.system ?? { title: 'STATUS' };
+  const st = sys.status;
+  const owner = st ? project.characters.find((c) => c.id === st.characterId) : undefined;
+  const withStatus = project.characters.filter((c) => c.statuses.length);
+  return (
+    <div className="system-fields">
+      <div className="row tight">
+        <input value={sys.title} onChange={(e) => onChange({ ...sys, title: e.target.value })} placeholder="STATUS" list="system-titles" />
+        <datalist id="system-titles">
+          {['STATUS', 'NEW SKILL', 'LEVEL UP', 'QUEST', 'APPRAISAL', 'SYSTEM'].map((x) => (
+            <option key={x} value={x} />
+          ))}
+        </datalist>
+      </div>
+      <div className="row tight">
+        <select
+          value={st?.characterId ?? ''}
+          onChange={(e) => {
+            const c = project.characters.find((x) => x.id === e.target.value);
+            const snap = c?.statuses[c.statuses.length - 1];
+            onChange({ ...sys, status: c && snap ? { characterId: c.id, snapshotId: snap.id, full: st?.full ?? false } : undefined });
+          }}
+        >
+          <option value="">{t('chapter.inspector.system.noStatus')}</option>
+          {withStatus.map((c) => (
+            <option key={c.id} value={c.id}>
+              {c.name}
+            </option>
+          ))}
+        </select>
+        {owner && st && (
+          <select value={st.snapshotId} onChange={(e) => onChange({ ...sys, status: { ...st, snapshotId: e.target.value } })}>
+            {owner.statuses.map((s) => (
+              <option key={s.id} value={s.id}>
+                {s.label}
+              </option>
+            ))}
+          </select>
+        )}
+      </div>
+      {st && (
+        <label className="check" title={t('chapter.inspector.system.fullTitle')}>
+          <input type="checkbox" checked={st.full} onChange={(e) => onChange({ ...sys, status: { ...st, full: e.target.checked } })} />
+          {t('chapter.inspector.system.full')}
+        </label>
+      )}
     </div>
   );
 }

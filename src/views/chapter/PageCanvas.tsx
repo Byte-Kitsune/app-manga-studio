@@ -58,7 +58,9 @@ export function PageCanvas({ project, page, dir, selectedPanelId, onSelectPanel,
     const { x, y } = toPage(e);
     for (let i = h.bubbles.length - 1; i >= 0; i--) {
       const b = h.bubbles[i];
-      if (((x - b.cx) / b.rx) ** 2 + ((y - b.cy) / b.ry) ** 2 <= 1.1) {
+      const inside =
+        b.shape === 'rect' ? Math.abs(x - b.cx) <= b.rx && Math.abs(y - b.cy) <= b.ry : ((x - b.cx) / b.rx) ** 2 + ((y - b.cy) / b.ry) ** 2 <= 1.1;
+      if (inside) {
         drag.current = { dialogueId: b.dialogueId, panelIndex: b.panelIndex, dx: x - b.cx, dy: y - b.cy };
         canvasRef.current!.setPointerCapture(e.pointerId);
         onSelectPanel(page.panels[b.panelIndex]?.id);

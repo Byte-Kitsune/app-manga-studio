@@ -9,9 +9,12 @@ import {
   panelPrompt,
   panelRefinePrompt,
   sheetRefinePrompt,
+  styleRefImages,
   worldImagePrompt,
   type PanelRefs,
+  type StyleRefs,
 } from './prompts';
+import { characterLook, worldLook } from './projectOps';
 import { t } from '../i18n';
 import type { GenerateTarget } from './llmTypes';
 
@@ -46,32 +49,46 @@ function previousPanelImage(ch: Chapter, pageIndex: number, panelIndex: number):
   return prev?.images.find((i) => i.id === prev!.selectedImageId) ?? null;
 }
 
+/** Max. references per job (model limit is 14; keep room for continuity and style). */
+const MAX_REFS = 12;
+
 function collectRefs(p: Project, panel: Panel, startIndex: number, continuity: ImageRef | null) {
   const refs: ImageRef[] = [];
-  const info: PanelRefs = { characters: [], world: [], continuityIndex: null, bubbleArea: null };
+  const info: PanelRefs = { characters: [], world: [], continuityIndex: null, style: null, bubbleArea: null };
+  const variants = panel.variantIds ?? {};
   for (const cid of panel.characterIds.slice(0, 4)) {
     const c = p.characters.find((x) => x.id === cid);
     if (!c) continue;
-    const sheet = c.sheets.find((s) => s.id === c.canonicalSheetId);
-    if (sheet) {
-      refs.push(sheet);
-      info.characters.push({ c, refIndex: startIndex + refs.length });
-    } else info.characters.push({ c, refIndex: null });
+    const look = characterLook(c, variants[cid]);
+    if (look.image) {
+      refs.push(look.image);
+      info.characters.push({ c, look, refIndex: startIndex + refs.length });
+    } else info.characters.push({ c, look, refIndex: null });
   }
   for (const wid of panel.worldIds.slice(0, 3)) {
     const w = p.world.find((x) => x.id === wid);
     if (!w) continue;
-    const img = w.images.find((i) => i.id === w.canonicalImageId);
-    if (img && refs.length < 12) {
-      refs.push(img);
-      info.world.push({ w, refIndex: startIndex + refs.length });
-    } else info.world.push({ w, refIndex: null });
+    const look = worldLook(w, variants[wid]);
+    if (look.image && refs.length < MAX_REFS - 3) {
+      refs.push(look.image);
+      info.world.push({ w, look, refIndex: startIndex + refs.length });
+    } else info.world.push({ w, look, refIndex: null });
   }
   if (continuity) {
     refs.push(continuity);
     info.continuityIndex = startIndex + refs.length;
   }
+  info.style = appendStyle(p, refs, startIndex);
   return { refs, info };
+}
+
+/** Appends the project's style references and returns their numbers for the prompt. */
+function appendStyle(p: Project, refs: ImageRef[], startIndex: number): StyleRefs | null {
+  const style = styleRefImages(p).slice(0, Math.max(0, MAX_REFS + 2 - refs.length));
+  if (!style.length) return null;
+  const from = startIndex + refs.length + 1;
+  refs.push(...style);
+  return { from, count: style.length };
 }
 
 /** Panel aspect ratio from the page layout (identical for both reading directions). */
@@ -104,7 +121,7 @@ function panelJob(p: Project, chapterId: string, panelId: string, refine?: strin
   if (!panel.description.trim()) throw new Error(t('lib.panelGen.noDescription'));
   const continuity = panel.useContinuity ? previousPanelImage(ch, pageIndex, panelIndex) : null;
   const { refs, info } = collectRefs(p, panel, 0, continuity);
-  if (panel.dialogue.some((d) => d.text.trim())) info.bubbleArea = 'upper part';
+  if (panel.dialogue.some((d) => d.text.trim() || d.kind === 'system')) info.bubbleArea = 'upper part';
   return {
     prompt: panelPrompt(p, panel, info),
     references: refs,
@@ -114,48 +131,65 @@ function panelJob(p: Project, chapterId: string, panelId: string, refine?: strin
   };
 }
 
-function characterJob(p: Project, characterId: string, refine?: string): ImageJob {
+function characterJob(p: Project, characterId: string, variantId?: string, refine?: string): ImageJob {
   const c = p.characters.find((x) => x.id === characterId);
   if (!c) throw new Error(t('lib.panelGen.characterNotFound'));
+  const v = variantId ? c.variants.find((x) => x.id === variantId) : undefined;
+  if (variantId && !v) throw new Error(t('lib.panelGen.variantNotFound'));
+  const look = characterLook(c, variantId);
+  const label = look.name;
   if (refine) {
-    const canonical = c.sheets.find((s) => s.id === c.canonicalSheetId);
+    const canonical = v ? v.images.find((i) => i.id === v.canonicalImageId) : c.sheets.find((s) => s.id === c.canonicalSheetId);
     if (!canonical) throw new Error(t('characters.refine.noCanonical'));
+    const refs: ImageRef[] = [canonical];
+    const style = appendStyle(p, refs, 0);
     return {
-      prompt: sheetRefinePrompt(refine),
-      references: [canonical],
+      prompt: sheetRefinePrompt(refine, style),
+      references: refs,
       aspectRatio: '16:9',
       note: t('characters.notes.refined', { instruction: refine }),
-      costLabel: t('characters.refine.cost', { name: c.name }),
+      costLabel: t('characters.refine.cost', { name: label }),
     };
   }
-  if (!c.appearance.trim()) throw new Error(t('characters.sheet.needAppearance'));
+  if (!look.appearance.trim()) throw new Error(t('characters.sheet.needAppearance'));
+  // A variant is drawn from the base sheet so the character stays recognisable.
+  const base = v ? c.sheets.find((s) => s.id === c.canonicalSheetId) : undefined;
+  const refs: ImageRef[] = base ? [base] : [];
+  const style = appendStyle(p, refs, 0);
   return {
-    prompt: characterSheetPrompt(p, c),
-    references: [],
+    prompt: characterSheetPrompt(p, c, look, base ? 1 : null, style),
+    references: refs,
     aspectRatio: '16:9',
-    note: t('characters.notes.newSheet'),
-    costLabel: t('characters.sheet.cost', { name: c.name }),
+    note: v ? t('characters.notes.newVariantSheet', { variant: v.name }) : t('characters.notes.newSheet'),
+    costLabel: t('characters.sheet.cost', { name: label }),
   };
 }
 
-function worldJob(p: Project, worldId: string): ImageJob {
+function worldJob(p: Project, worldId: string, variantId?: string): ImageJob {
   const w = p.world.find((x) => x.id === worldId);
   if (!w) throw new Error(t('lib.panelGen.worldNotFound'));
+  const v = variantId ? w.variants.find((x) => x.id === variantId) : undefined;
+  if (variantId && !v) throw new Error(t('lib.panelGen.variantNotFound'));
+  const look = worldLook(w, variantId);
+  // A variant (e.g. a potion grade) is drawn from the base image so the design stays the same.
+  const base = v ? w.images.find((i) => i.id === w.canonicalImageId) : undefined;
+  const refs: ImageRef[] = base ? [base] : [];
+  const style = appendStyle(p, refs, 0);
   return {
-    prompt: worldImagePrompt(p, w),
-    references: [],
+    prompt: worldImagePrompt(p, w, look, base ? 1 : null, style),
+    references: refs,
     aspectRatio: w.kind === 'location' ? '16:9' : '4:3',
-    note: t('world.image.note'),
-    costLabel: t('world.image.cost', { name: w.name }),
+    note: v ? t('world.image.variantNote', { variant: v.name }) : t('world.image.note'),
+    costLabel: t('world.image.cost', { name: look.name }),
   };
 }
 
 export function buildImageJob(p: Project, target: GenerateTarget, refine?: string): ImageJob {
   switch (target.kind) {
     case 'character':
-      return characterJob(p, target.characterId, refine);
+      return characterJob(p, target.characterId, target.variantId, refine);
     case 'world':
-      return worldJob(p, target.worldId);
+      return worldJob(p, target.worldId, target.variantId);
     case 'panel':
       return panelJob(p, target.chapterId, target.panelId, refine);
   }
@@ -164,16 +198,21 @@ export function buildImageJob(p: Project, target: GenerateTarget, refine?: strin
 /** Adds freshly generated images to their target (newest first) and selects them where sensible. */
 export function attachImages(d: Project, target: GenerateTarget, images: ImageRef[]): boolean {
   if (!images.length) return false;
-  if (target.kind === 'character') {
-    const c = d.characters.find((x) => x.id === target.characterId);
-    if (!c) return false;
-    c.sheets.unshift(...images);
-    if (!c.canonicalSheetId) c.canonicalSheetId = images[0].id;
-  } else if (target.kind === 'world') {
-    const w = d.world.find((x) => x.id === target.worldId);
-    if (!w) return false;
-    w.images.unshift(...images);
-    if (!w.canonicalImageId) w.canonicalImageId = images[0].id;
+  if (target.kind === 'character' || target.kind === 'world') {
+    const owner = target.kind === 'character' ? d.characters.find((x) => x.id === target.characterId) : d.world.find((x) => x.id === target.worldId);
+    if (!owner) return false;
+    if (target.variantId) {
+      const v = owner.variants.find((x) => x.id === target.variantId);
+      if (!v) return false;
+      v.images.unshift(...images);
+      v.canonicalImageId ??= images[0].id;
+    } else if ('sheets' in owner) {
+      owner.sheets.unshift(...images);
+      owner.canonicalSheetId ??= images[0].id;
+    } else {
+      owner.images.unshift(...images);
+      owner.canonicalImageId ??= images[0].id;
+    }
   } else {
     const f = findPanel(d, target.chapterId, target.panelId);
     if (!f) return false;

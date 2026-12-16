@@ -13,6 +13,40 @@ export interface ImageRef {
   remoteUrl?: string;
 }
 
+/**
+ * Another look of a character (age, outfit, transformation) or version of a world entry
+ * (e.g. potion grades). Has its own reference images; panels pick it via `Panel.variantIds`.
+ */
+export interface Variant {
+  id: ID;
+  name: string;
+  /** Full visual description of this variant. Empty = same as the base entry. */
+  appearance: string;
+  /** Characters only: outfit of this variant. Empty = base outfit. */
+  outfit: string;
+  notes: string;
+  images: ImageRef[];
+  canonicalImageId?: ID;
+}
+
+/** One line of a status window, e.g. group "Levels", label "Combat", value "Lv. 2". */
+export interface StatusField {
+  id: ID;
+  /** Section in the window ("Levels", "Attributes", "Skills"…). Empty = no heading. */
+  group: string;
+  label: string;
+  value: string;
+  /** Not visible to normal appraisal – only in the "full" view of a system window. */
+  hidden: boolean;
+}
+
+/** A character's status at one point of the story (e.g. "Age 10"). */
+export interface StatusSnapshot {
+  id: ID;
+  label: string;
+  fields: StatusField[];
+}
+
 export interface Character {
   id: ID;
   name: string;
@@ -24,9 +58,11 @@ export interface Character {
   notes: string;
   sheets: ImageRef[];
   canonicalSheetId?: ID;
+  variants: Variant[];
+  statuses: StatusSnapshot[];
 }
 
-export type WorldKind = 'location' | 'faction' | 'object' | 'creature' | 'lore' | 'rule' | 'other';
+export type WorldKind = 'location' | 'faction' | 'people' | 'object' | 'item' | 'creature' | 'lore' | 'rule' | 'other';
 
 export interface WorldEntry {
   id: ID;
@@ -37,15 +73,34 @@ export interface WorldEntry {
   visual: string;
   images: ImageRef[];
   canonicalImageId?: ID;
+  /** The entry this one belongs to or lies in (Ashbrook → Lumeria). */
+  parentId: ID | null;
+  variants: Variant[];
 }
 
-export type DialogueKind = 'speech' | 'thought' | 'narration' | 'shout';
+export type DialogueKind = 'speech' | 'thought' | 'narration' | 'shout' | 'system';
+
+/** Content of a `system` dialogue (a game-UI window drawn by the app). */
+export interface SystemWindow {
+  /** Header, e.g. "STATUS", "NEW SKILL", "QUEST". */
+  title: string;
+  /** Render this status snapshot above the dialogue text. */
+  status?: {
+    characterId: ID;
+    snapshotId: ID;
+    /** Also show hidden fields (what only special sight reveals). */
+    full: boolean;
+  };
+}
 
 export interface Dialogue {
   id: ID;
   speakerId: ID | null;
   kind: DialogueKind;
+  /** For `system`: body lines (newlines are kept). */
   text: string;
+  /** Only for kind `system`. */
+  system?: SystemWindow;
   /** Bubble center relative to the panel (0..1). Empty = automatic placement. */
   pos?: { x: number; y: number };
 }
@@ -56,6 +111,8 @@ export interface Panel {
   shot: string;
   characterIds: ID[];
   worldIds: ID[];
+  /** Character/world ID → variant ID shown in this panel (missing = base look). */
+  variantIds: Record<ID, ID>;
   dialogue: Dialogue[];
   sfx: string;
   images: ImageRef[];
@@ -73,11 +130,22 @@ export interface Page {
   panels: Panel[];
 }
 
+export interface Arc {
+  id: ID;
+  title: string;
+  /** In-story time span, e.g. "Age 0–15". */
+  timeframe: string;
+  summary: string;
+}
+
 export interface Chapter {
   id: ID;
   title: string;
   goal: string;
   summary: string;
+  arcId: ID | null;
+  /** In-story time of the chapter, e.g. "Age 8". */
+  timeframe: string;
   pages: Page[];
   /** Snapshot at the last sync – baseline for the impact check. */
   baseline?: string;
@@ -91,6 +159,8 @@ export interface StoryBible {
   genre: string;
   tone: string;
   artStyle: string;
+  /** Images whose drawing style (not content) every generated image should follow. */
+  styleRefs: ImageRef[];
   arcNotes: string;
 }
 
@@ -102,10 +172,11 @@ export interface CostEntry {
 }
 
 export interface Project {
-  version: 2;
+  version: 3;
   story: StoryBible;
   characters: Character[];
   world: WorldEntry[];
+  arcs: Arc[];
   chapters: Chapter[];
   costs: CostEntry[];
 }
@@ -185,7 +256,9 @@ export const SHOTS: { id: string; en: string }[] = [
 export const WORLD_KINDS: { id: WorldKind }[] = [
   { id: 'location' },
   { id: 'faction' },
+  { id: 'people' },
   { id: 'object' },
+  { id: 'item' },
   { id: 'creature' },
   { id: 'lore' },
   { id: 'rule' },
@@ -198,7 +271,11 @@ export const DIALOGUE_KINDS: { id: DialogueKind }[] = [
   { id: 'thought' },
   { id: 'shout' },
   { id: 'narration' },
+  { id: 'system' },
 ];
+
+/** World kinds that have a look (reference images, variants, image prompts). */
+export const VISUAL_WORLD_KINDS: WorldKind[] = ['location', 'faction', 'people', 'object', 'item', 'creature'];
 
 export function uid(): ID {
   return crypto.randomUUID().replace(/-/g, '').slice(0, 10);
@@ -206,7 +283,7 @@ export function uid(): ID {
 
 export function emptyProject(): Project {
   return {
-    version: 2,
+    version: 3,
     story: {
       title: 'My Manga',
       language: 'English',
@@ -214,10 +291,12 @@ export function emptyProject(): Project {
       genre: '',
       tone: '',
       artStyle: 'Classic shōnen manga style, clean ink lines, screentone shading, dynamic compositions',
+      styleRefs: [],
       arcNotes: '',
     },
     characters: [],
     world: [],
+    arcs: [],
     chapters: [],
     costs: [],
   };
@@ -230,10 +309,44 @@ export function newPanel(partial: Partial<Panel> = {}): Panel {
     shot: 'medium',
     characterIds: [],
     worldIds: [],
+    variantIds: {},
     dialogue: [],
     sfx: '',
     images: [],
     useContinuity: true,
     ...partial,
   };
+}
+
+export function newCharacter(partial: Partial<Character> = {}): Character {
+  return {
+    id: uid(),
+    name: '',
+    role: '',
+    appearance: '',
+    outfit: '',
+    personality: '',
+    backstory: '',
+    notes: '',
+    sheets: [],
+    variants: [],
+    statuses: [],
+    ...partial,
+  };
+}
+
+export function newWorldEntry(partial: Partial<WorldEntry> = {}): WorldEntry {
+  return { id: uid(), kind: 'location', name: '', description: '', visual: '', images: [], parentId: null, variants: [], ...partial };
+}
+
+export function newVariant(partial: Partial<Variant> = {}): Variant {
+  return { id: uid(), name: '', appearance: '', outfit: '', notes: '', images: [], ...partial };
+}
+
+export function newChapter(partial: Partial<Chapter> = {}): Chapter {
+  return { id: uid(), title: '', goal: '', summary: '', arcId: null, timeframe: '', pages: [], ...partial };
+}
+
+export function newArc(partial: Partial<Arc> = {}): Arc {
+  return { id: uid(), title: '', timeframe: '', summary: '', ...partial };
 }

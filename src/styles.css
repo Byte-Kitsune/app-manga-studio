@@ -230,3 +230,35 @@ nav { display: flex; gap: 2px; }
 .secret-btn { flex: none !important; }
 .command-line { display: flex; align-items: center; gap: 8px; background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 8px 10px; margin: 6px 0 4px; }
 .command-line code { flex: 1; background: none; padding: 0; overflow-x: auto; white-space: nowrap; font-size: 12px; }
+
+/* ---------------------------------------------------------------- variants, status, arcs, style refs */
+.variant-tabs { display: flex; flex-wrap: wrap; gap: 4px; margin: 8px 0 10px; }
+.vtab { padding: 4px 12px; border-radius: 20px; font-size: 12px; }
+.vtab.on { background: var(--accent); border-color: var(--accent); color: var(--on-accent); font-weight: 600; }
+.vtab.add { border-style: dashed; color: var(--muted); }
+.variant-fields { border-left: 2px solid var(--accent-2); padding-left: 10px; margin-bottom: 8px; }
+.row > .grow-0 { flex: 0 0 auto; align-self: flex-end; margin-bottom: 12px; }
+
+.status-editor { margin-top: 22px; }
+.status-table { width: 100%; border-collapse: collapse; margin: 6px 0; }
+.status-table th { text-align: left; font-size: 11px; font-weight: 500; color: var(--muted); padding: 2px 4px; }
+.status-table td { padding: 2px; }
+.status-table input[type='text'], .status-table input:not([type]) { padding: 4px 6px; font-size: 12px; font-family: var(--font-mono); }
+.status-table .center { text-align: center; }
+.status-table .center input { width: auto; }
+.status-table .nowrap { white-space: nowrap; }
+.system-preview { display: block; max-width: 100%; border-radius: var(--radius); border: 1px solid var(--line); margin: 6px 0; }
+
+.look-row { align-items: center; margin-bottom: 4px; }
+.look-row .look-name { flex: 0 0 38%; font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.look-row select { padding: 4px; font-size: 12px; }
+.system-fields { display: flex; flex-direction: column; gap: 4px; margin: 4px 0; }
+.system-fields input, .system-fields select { padding: 4px; font-size: 12px; }
+
+.arc-group { margin-bottom: 8px; }
+.arc-head { margin: 16px 0 8px; padding-bottom: 4px; border-bottom: 1px solid var(--line); }
+.arcs, .style-refs { margin-top: 18px; }
+.thumb-grid.picker { margin-top: 8px; grid-template-columns: repeat(auto-fill, minmax(90px, 1fr)); }
+.dialogue-row .row > button { flex: 0 0 auto; }
+/* Keep the "on" state while hovering (the generic button hover would win otherwise). */
+.vtab.on:hover:not(:disabled), .chip.on:hover:not(:disabled) { background: var(--accent-hover); border-color: var(--accent-hover); color: var(--on-accent); }

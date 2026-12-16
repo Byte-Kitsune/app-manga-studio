@@ -15,7 +15,9 @@ export const enums = {
   worldKinds: {
     location: 'Location',
     faction: 'Faction / group',
+    people: 'People / race',
     object: 'Object / artifact',
+    item: 'Item / equipment',
     creature: 'Creature',
     lore: 'Lore / history',
     rule: 'Rule / magic system',
@@ -26,6 +28,7 @@ export const enums = {
     thought: 'Thought',
     shout: 'Shout',
     narration: 'Narration box',
+    system: 'System window',
   },
   layouts: {
     '1-splash': 'Splash',
