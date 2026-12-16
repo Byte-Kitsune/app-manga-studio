@@ -105,7 +105,7 @@ function wrap(ctx: CanvasRenderingContext2D, text: string, maxW: number): string
 function defaultPos(i: number, dir: 'rtl' | 'ltr', kind: Dialogue['kind']): { x: number; y: number } {
   // Lower middle: the upper area is where speech bubbles start.
   if (kind === 'system') return { x: 0.5, y: 0.62 };
-  if (kind === 'narration') return { x: dir === 'rtl' ? 0.8 : 0.2, y: 0.1 + i * 0.05 };
+  if (kind === 'narration' || kind === 'broadcast') return { x: dir === 'rtl' ? 0.8 : 0.2, y: 0.1 + i * 0.16 };
   const col = i % 3;
   const row = Math.floor(i / 3);
   return {
@@ -123,8 +123,10 @@ function drawBubble(
   clamp: boolean,
 ): { cx: number; cy: number; rx: number; ry: number } {
   const shout = d.kind === 'shout';
-  const fontSize = shout ? 27 : 23;
-  ctx.font = `700 ${fontSize}px "Comic Neue", "Comic Sans MS", sans-serif`;
+  const broadcast = d.kind === 'broadcast';
+  const fontSize = shout ? 27 : broadcast ? 20 : 23;
+  // Broadcasts (loudspeaker, radio) use a technical italic face, so they never read as a character speaking.
+  ctx.font = broadcast ? `italic 700 ${fontSize}px "Space Grotesk", sans-serif` : `700 ${fontSize}px "Comic Neue", "Comic Sans MS", sans-serif`;
   const maxW = Math.max(120, Math.min(rect.w * 0.42, 270));
   const text = shout ? d.text.toUpperCase() : d.text;
   const lines = wrap(ctx, text, maxW);
@@ -132,8 +134,9 @@ function drawBubble(
   const tw = Math.max(...lines.map((l) => ctx.measureText(l).width));
   const th = lines.length * lh;
 
-  let rx = d.kind === 'narration' ? tw / 2 + 16 : (tw / 2 + 14) * 1.2;
-  let ry = d.kind === 'narration' ? th / 2 + 12 : (th / 2 + 12) * 1.3;
+  const boxed = d.kind === 'narration' || broadcast;
+  let rx = boxed ? tw / 2 + (broadcast ? 20 : 16) : (tw / 2 + 14) * 1.2;
+  let ry = boxed ? th / 2 + (broadcast ? 14 : 12) : (th / 2 + 12) * 1.3;
   if (clamp) {
     const pad = 10;
     const ex = rx * (shout ? 1.18 : 1);
@@ -145,7 +148,41 @@ function drawBubble(
   ctx.strokeStyle = '#000';
   ctx.fillStyle = '#fff';
 
-  if (d.kind === 'narration') {
+  if (broadcast) {
+    // Box with cut corners, a double outline and a lightning tail up towards the (unseen) speaker.
+    const c = 10;
+    const box = new Path2D();
+    box.moveTo(cx - rx + c, cy - ry);
+    box.lineTo(cx + rx - c, cy - ry);
+    box.lineTo(cx + rx, cy - ry + c);
+    box.lineTo(cx + rx, cy + ry - c);
+    box.lineTo(cx + rx - c, cy + ry);
+    box.lineTo(cx - rx + c, cy + ry);
+    box.lineTo(cx - rx, cy + ry - c);
+    box.lineTo(cx - rx, cy - ry + c);
+    box.closePath();
+    const bolt = new Path2D();
+    const bx = cx - rx * 0.55;
+    const by = cy - ry;
+    bolt.moveTo(bx - 9, by + 2);
+    bolt.lineTo(bx - 22, by - 16);
+    bolt.lineTo(bx - 12, by - 17);
+    bolt.lineTo(bx - 26, by - 38);
+    bolt.lineTo(bx + 4, by - 12);
+    bolt.lineTo(bx - 6, by - 11);
+    bolt.lineTo(bx + 9, by + 2);
+    bolt.closePath();
+    ctx.lineJoin = 'miter';
+    ctx.lineWidth = 6;
+    ctx.stroke(bolt);
+    ctx.stroke(box);
+    ctx.fill(bolt);
+    ctx.fill(box);
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.rect(cx - rx + 6, cy - ry + 6, rx * 2 - 12, ry * 2 - 12);
+    ctx.stroke();
+  } else if (d.kind === 'narration') {
     ctx.beginPath();
     ctx.rect(cx - rx, cy - ry, rx * 2, ry * 2);
     ctx.fill();

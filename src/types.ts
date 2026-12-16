@@ -78,7 +78,7 @@ export interface WorldEntry {
   variants: Variant[];
 }
 
-export type DialogueKind = 'speech' | 'thought' | 'narration' | 'shout' | 'system';
+export type DialogueKind = 'speech' | 'thought' | 'narration' | 'shout' | 'broadcast' | 'system';
 
 /** Content of a `system` dialogue (a game-UI window drawn by the app). */
 export interface SystemWindow {
@@ -303,6 +303,7 @@ export const DIALOGUE_KINDS: { id: DialogueKind }[] = [
   { id: 'thought' },
   { id: 'shout' },
   { id: 'narration' },
+  { id: 'broadcast' },
   { id: 'system' },
 ];
 

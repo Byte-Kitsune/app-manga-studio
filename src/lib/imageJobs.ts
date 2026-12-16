@@ -11,6 +11,7 @@ import {
   panelRefinePrompt,
   sheetRefinePrompt,
   styleRefImages,
+  WIDE_SHOTS,
   worldImagePrompt,
   type PanelRefs,
   type StyleRefs,
@@ -78,7 +79,9 @@ function collectRefs(p: Project, panel: Panel, startIndex: number, continuity: I
     const w = p.world.find((x) => x.id === wid);
     if (!w) continue;
     const look = worldLook(w, variants[wid]);
-    if (look.image && refs.length < MAX_REFS - 3) {
+    // A location image makes the model draw the whole place; close shots only get its description.
+    const showPlace = w.kind !== 'location' || WIDE_SHOTS.includes(panel.shot);
+    if (look.image && showPlace && refs.length < MAX_REFS - 3) {
       refs.push(look.image);
       info.world.push({ w, look, refIndex: startIndex + refs.length });
     } else info.world.push({ w, look, refIndex: null });

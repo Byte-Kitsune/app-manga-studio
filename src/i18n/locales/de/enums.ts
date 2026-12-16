@@ -29,6 +29,7 @@ export const enums: Messages['enums'] = {
     thought: 'Gedanke',
     shout: 'Schrei',
     narration: 'Erzählbox',
+    broadcast: 'Durchsage (Lautsprecher, Radio)',
     system: 'System-Fenster',
   },
   layouts: {

@@ -141,6 +141,7 @@ const PANEL_RULES = `Rules:
 - At most 3 main characters per panel, preferably 1–2.
 - At most 3 speech bubbles per panel, short sentences.
 - Pick the matching look/variant of characters and objects (age, outfit, grade) via "variantIds".
+- "broadcast" dialogue is a voice from a loudspeaker, radio or TV (speakerId null) – good for announcements, slogans and background noise of the world.
 - "system" dialogue is a game-UI window (status, new skill, quest) drawn by the app – use it sparingly, only at key moments; its text may have several short lines separated by newlines.
 - Vary the shots deliberately.
 - The "description" must be understandable to an artist on its own.`;
@@ -386,6 +387,7 @@ export function panelPrompt(p: Project, panel: Panel, refs: PanelRefs): string {
   return `A single panel of ${comicKind(p)} (exactly one image, no panel grid, no borders).
 Art style: ${p.story.artStyle}.
 Camera: ${shot}.
+${focusRule(p, panel)}
 Scene: ${panel.description}
 ${chars ? `Characters in this panel:\n${chars}` : 'No main characters in this panel.'}
 ${world ? `Setting / objects:\n${world}` : ''}
@@ -394,6 +396,17 @@ ${refs.bubbleArea ? `Keep the ${refs.bubbleArea} of the picture visually calm (s
 ${styleRule(refs.style)}
 ${BW_RULES}`;
 }
+
+/** Webtoon panels: one clear focus; only wide shots show the place in detail. */
+function focusRule(p: Project, panel: Panel): string {
+  if (p.story.format !== 'webtoon') return '';
+  return WIDE_SHOTS.includes(panel.shot)
+    ? 'Composition: one clear focal point; the place may be shown, but keep it readable and not cluttered.'
+    : 'Composition: one clear focal subject fills the frame. The background is secondary and strongly simplified – a soft, low-detail suggestion of the place (blurred shapes, a gradient or a plain tone), no clutter, no small details.';
+}
+
+/** Shots that show the surroundings; only these get the location reference image. */
+export const WIDE_SHOTS = ['establishing', 'full', 'high-angle'];
 
 export function panelRefinePrompt(instruction: string, refs: PanelRefs): string {
   const chars = refs.characters

@@ -28,6 +28,7 @@ export const enums = {
     thought: 'Thought',
     shout: 'Shout',
     narration: 'Narration box',
+    broadcast: 'Broadcast (loudspeaker, radio)',
     system: 'System window',
   },
   layouts: {
