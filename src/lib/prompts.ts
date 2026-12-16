@@ -292,11 +292,12 @@ Response format: { "name": "", "description": "", "visual": "" }`;
 
 /** What kind of comic the images are for – webtoons must not drift into a Japanese manga look. */
 function comicKind(p: Project): string {
-  return p.story.format === 'webtoon' ? 'a black-and-white Korean webtoon (manhwa)' : 'a black-and-white manga';
+  // Avoid the word "Korean": it makes the image model paint Hangul sound effects into action scenes.
+  return p.story.format === 'webtoon' ? 'a black-and-white webtoon (digital vertical-scroll comic, manhwa art style)' : 'a black-and-white manga';
 }
 
 const BW_RULES =
-  'Strictly black-and-white artwork (ink lines and grayscale). No color at all – objects described with a colour (e.g. a red button) are still drawn in black, white and grey. No text of any kind: no letters, digits, names, titles, labels, notes, captions, speech bubbles, watermark or signature. Signs, screens, clock faces, displays, packaging and documents are blank or show only abstract marks.';
+  'Strictly black-and-white artwork (ink lines and grayscale). No color at all – objects described with a colour (e.g. a red button) are still drawn in black, white and grey. No text of any kind: no letters, digits, names, titles, labels, notes, captions, speech bubbles, watermark or signature, and no sound-effect lettering or onomatopoeia in any script (Latin, Korean, Japanese or Chinese) – sound effects are added later. The image must not contain a single written character anywhere. Signs, screens, clock faces, displays, packaging and documents are blank or show only abstract marks.';
 
 /** Reference image numbers (1-based) of the style references, if any. */
 export interface StyleRefs {
@@ -375,7 +376,11 @@ export function panelPrompt(p: Project, panel: Panel, refs: PanelRefs): string {
     )
     .join('\n');
   const world = refs.world
-    .map(({ look, refIndex }) => `- ${look.name}${refIndex ? ` (see reference image ${refIndex}, keep its design exactly)` : ''}: ${look.visual}`)
+    .map(({ w, look, refIndex }) => {
+      const parent = w.parentId ? p.world.find((x) => x.id === w.parentId) : undefined;
+      const where = parent ? ` (located in: ${parent.name})` : '';
+      return `- ${look.name}${where}${refIndex ? ` (see reference image ${refIndex}, keep its design exactly)` : ''}: ${look.visual}`;
+    })
     .join('\n');
   return `A single panel of ${comicKind(p)} (exactly one image, no panel grid, no borders).
 Art style: ${p.story.artStyle}.

@@ -40,14 +40,21 @@ export function findPanel(p: Project, chapterId: string, panelId: string) {
   return null;
 }
 
-function previousPanelImage(ch: Chapter, pageIndex: number, panelIndex: number): ImageRef | null {
+function previousPanelImage(p: Project, ch: Chapter, pageIndex: number, panelIndex: number): ImageRef | null {
   let prev: Panel | undefined;
   if (panelIndex > 0) prev = ch.pages[pageIndex].panels[panelIndex - 1];
   else if (pageIndex > 0) {
     const pp = ch.pages[pageIndex - 1].panels;
     prev = pp[pp.length - 1];
   }
-  return prev?.images.find((i) => i.id === prev!.selectedImageId) ?? null;
+  if (!prev) return null;
+  // Only within the same scene: a panel from another place drags its background along.
+  const here = ch.pages[pageIndex].panels[panelIndex];
+  // A world entry counts together with the entry it lies in (e.g. the press and its factory hall).
+  const places = (ids: string[]) => new Set(ids.flatMap((id) => [id, p.world.find((w) => w.id === id)?.parentId ?? id]));
+  const a = places(prev.worldIds);
+  const sameScene = a.size === 0 || here.worldIds.length === 0 || [...places(here.worldIds)].some((id) => a.has(id));
+  return sameScene ? (prev.images.find((i) => i.id === prev.selectedImageId) ?? null) : null;
 }
 
 /** Max. references per job (model limit is 14; keep room for continuity and style). */
@@ -135,7 +142,7 @@ function panelJob(p: Project, chapterId: string, panelId: string, refine?: strin
   }
 
   if (!panel.description.trim()) throw new Error(t('lib.panelGen.noDescription'));
-  const continuity = panel.useContinuity ? previousPanelImage(ch, pageIndex, panelIndex) : null;
+  const continuity = panel.useContinuity ? previousPanelImage(p, ch, pageIndex, panelIndex) : null;
   const { refs, info } = collectRefs(p, panel, 0, continuity);
   info.bubbleArea = bubbleArea(p, panel);
   return {
