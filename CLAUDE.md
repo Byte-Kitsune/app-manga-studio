@@ -18,6 +18,7 @@ Public, source-available repo (Byte Kitsune), license PolyForm Noncommercial 1.0
 - **MCP tools** live in `server/mcp.ts`. When adding app features that Claude should use, add a tool there too.
 - Data model changes: bump `Project.version` and add a step to `src/lib/migrate.ts` (applied when the server loads the project and on backup import).
 - Deleting characters, world entries, variants, status snapshots or arcs goes through `src/lib/projectOps.ts` (app and MCP), so panel references (`variantIds`, system window status refs, `parentId`, `arcId`) stay consistent. The look of a character/world entry in a panel comes from `characterLook()` / `worldLook()` there.
+- `project.story.format`: `webtoon` (chapter = one vertical strip, pages are its sections, per-panel `strip` settings in `src/lib/strip.ts`) or `pages` (layouts in `src/lib/layouts.ts`). Rendering, image aspect ratio, export and LLM rules depend on it.
 - Image models must never render text: speech bubbles, SFX and system windows are drawn by `src/lib/render.ts`.
 - Brand colors live as CSS variables at the top of `src/styles.css`.
 

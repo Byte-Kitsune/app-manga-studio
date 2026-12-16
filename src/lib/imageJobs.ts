@@ -4,6 +4,7 @@
  */
 import type { Chapter, ImageRef, Panel, Project } from '../types';
 import { nearestAspect, panelRects, resolveLayout } from './layouts';
+import { stripOf } from './strip';
 import {
   characterSheetPrompt,
   panelPrompt,
@@ -93,8 +94,10 @@ function appendStyle(p: Project, refs: ImageRef[], startIndex: number): StyleRef
 }
 
 /** Panel aspect ratio from the page layout (identical for both reading directions). */
-function panelAspect(ch: Chapter, pageIndex: number, panelIndex: number): string {
+function panelAspect(p: Project, ch: Chapter, pageIndex: number, panelIndex: number): string {
   const page = ch.pages[pageIndex];
+  // Webtoon: the panel's own shape.
+  if (p.story.format === 'webtoon') return stripOf(page.panels[panelIndex]).aspect;
   const layout = resolveLayout(page.layoutId, page.panels.length);
   const r = panelRects(layout, 'rtl')[panelIndex];
   return r ? nearestAspect(r.w, r.h) : '1:1';
@@ -104,7 +107,7 @@ function panelJob(p: Project, chapterId: string, panelId: string, refine?: strin
   const found = findPanel(p, chapterId, panelId);
   if (!found) throw new Error(t('lib.panelGen.panelNotFound'));
   const { ch, pageIndex, panelIndex, panel } = found;
-  const aspectRatio = panelAspect(ch, pageIndex, panelIndex);
+  const aspectRatio = panelAspect(p, ch, pageIndex, panelIndex);
 
   if (refine) {
     const current = panel.images.find((i) => i.id === panel.selectedImageId);

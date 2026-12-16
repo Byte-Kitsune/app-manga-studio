@@ -123,7 +123,30 @@ export interface Panel {
   imageStale?: boolean;
   /** Send the previous panel along as a continuity reference. */
   useContinuity: boolean;
+  /** Webtoon format only: size and spacing in the vertical strip (missing = defaults). */
+  strip?: StripLook;
 }
+
+/** How a chapter is laid out: printed-style pages or one vertical scroll strip (webtoon). */
+export type ComicFormat = 'pages' | 'webtoon';
+
+/** White space above a panel in the strip: tight, normal, wide (beat), scene change. */
+export type StripGap = 0 | 1 | 2 | 3;
+
+export interface StripLook {
+  /** Width:height, e.g. "4:3" – also the aspect ratio of the generated image. */
+  aspect: string;
+  gap: StripGap;
+  /** -1…1: slant of the top/bottom edge (positive = rises to the right, so equal values give parallel edges). */
+  slantTop: number;
+  slantBottom: number;
+  /** Edge to edge instead of with side margins. */
+  fullWidth: boolean;
+}
+
+export const STRIP_ASPECTS = ['21:9', '16:9', '4:3', '1:1', '4:5', '3:4', '2:3', '9:16'] as const;
+
+export const DEFAULT_STRIP: StripLook = { aspect: '4:3', gap: 1, slantTop: 0, slantBottom: 0, fullWidth: false };
 
 export interface Page {
   id: ID;
@@ -164,6 +187,7 @@ export interface StoryBible {
   /** Images whose drawing style (not content) every generated image should follow. */
   styleRefs: ImageRef[];
   arcNotes: string;
+  format: ComicFormat;
 }
 
 export interface CostEntry {
@@ -174,7 +198,7 @@ export interface CostEntry {
 }
 
 export interface Project {
-  version: 3;
+  version: 4;
   story: StoryBible;
   characters: Character[];
   world: WorldEntry[];
@@ -285,7 +309,7 @@ export function uid(): ID {
 
 export function emptyProject(): Project {
   return {
-    version: 3,
+    version: 4,
     story: {
       title: 'My Manga',
       language: 'English',
@@ -295,6 +319,7 @@ export function emptyProject(): Project {
       artStyle: 'Classic shōnen manga style, clean ink lines, screentone shading, dynamic compositions',
       styleRefs: [],
       arcNotes: '',
+      format: 'pages',
     },
     characters: [],
     world: [],

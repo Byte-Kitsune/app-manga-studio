@@ -1,8 +1,9 @@
-import type { Dialogue, Page, Project } from '../types';
+import type { Chapter, Dialogue, Page, Project } from '../types';
 import { imageElement } from './api';
-import { PAGE_H, PAGE_W, panelRects, resolveLayout, type PxRect } from './layouts';
+import { PAGE_H, PAGE_W, panelRects, resolveLayout, shrinkPolygon, type PxPanel, type PxRect, type XY } from './layouts';
 import { t } from '../i18n';
 import { findSnapshot, statusGroups } from './projectOps';
+import { SLICE_H, STRIP_W, stripGeometry, type StripGeometry } from './strip';
 
 export interface BubbleHit {
   panelIndex: number;
@@ -16,7 +17,7 @@ export interface BubbleHit {
 }
 
 export interface RenderResult {
-  panels: PxRect[];
+  panels: PxPanel[];
   bubbles: BubbleHit[];
 }
 
@@ -50,6 +51,12 @@ export async function ensureFonts(): Promise<void> {
   } catch {
     /* fall back to the default font */
   }
+}
+
+function polyPath(ctx: CanvasRenderingContext2D, poly: XY[]) {
+  ctx.beginPath();
+  poly.forEach((p, k) => (k ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y)));
+  ctx.closePath();
 }
 
 function wrap(ctx: CanvasRenderingContext2D, text: string, maxW: number): string[] {
@@ -531,23 +538,63 @@ export function renderPage(
   images: Map<string, HTMLImageElement | null>,
   opts: RenderOptions,
 ): RenderResult {
-  const layout = resolveLayout(page.layoutId, page.panels.length);
-  const rects = panelRects(layout, opts.dir);
+  const rects = panelRects(resolveLayout(page.layoutId, page.panels.length), opts.dir);
+  return drawPanels(ctx, project, page, images, opts, {
+    width: PAGE_W,
+    height: PAGE_H,
+    panels: rects,
+    bubbleAreas: rects,
+    gaps: rects.map(() => 0),
+  });
+}
+
+/** Webtoon format: draws one page of the chapter as a section of the vertical strip (canvas: STRIP_W × stripGeometry().height). */
+export function renderStrip(
+  ctx: CanvasRenderingContext2D,
+  project: Project,
+  page: Page,
+  images: Map<string, HTMLImageElement | null>,
+  opts: Omit<RenderOptions, 'dir'>,
+): RenderResult {
+  // Webtoons are read top to bottom, left to right.
+  return drawPanels(ctx, project, page, images, { ...opts, dir: 'ltr' }, stripGeometry(page.panels));
+}
+
+/** A big gap above a panel is where its first bubble goes by default (webtoon style). */
+const GAP_FOR_BUBBLES = 150;
+
+function drawPanels(
+  ctx: CanvasRenderingContext2D,
+  project: Project,
+  page: Page,
+  images: Map<string, HTMLImageElement | null>,
+  opts: RenderOptions,
+  geo: StripGeometry,
+): RenderResult {
+  const rects = geo.panels;
   const bubbles: BubbleHit[] = [];
 
   ctx.save();
   ctx.fillStyle = '#fff';
-  ctx.fillRect(0, 0, PAGE_W, PAGE_H);
+  ctx.fillRect(0, 0, geo.width, geo.height);
 
-  page.panels.forEach((pn, i) => {
+  // Insets are drawn last so they lie on top of the panel they belong to.
+  const drawOrder = page.panels.map((_, i) => i).sort((a, b) => Number(rects[a]?.inset ?? false) - Number(rects[b]?.inset ?? false));
+  drawOrder.forEach((i) => {
+    const pn = page.panels[i];
     const r = rects[i];
     if (!r) return;
     const imgRef = pn.images.find((im) => im.id === pn.selectedImageId);
     const el = imgRef ? images.get(imgRef.id) : null;
 
+    if (r.inset) {
+      // White border that separates the inset from the panel below.
+      polyPath(ctx, shrinkPolygon(r.poly, -7));
+      ctx.fillStyle = '#fff';
+      ctx.fill();
+    }
     ctx.save();
-    ctx.beginPath();
-    ctx.rect(r.x, r.y, r.w, r.h);
+    polyPath(ctx, r.poly);
     ctx.clip();
     if (el) {
       const s = Math.max(r.w / el.width, r.h / el.height);
@@ -575,11 +622,18 @@ export function renderPage(
 
     // SFX
     if (pn.sfx.trim()) {
-      const size = Math.max(36, Math.min(r.w, r.h) * 0.16);
+      let size = Math.max(36, Math.min(r.w, r.h) * 0.16);
       ctx.save();
-      ctx.translate(opts.dir === 'rtl' ? r.x + r.w * 0.3 : r.x + r.w * 0.7, r.y + r.h * 0.78);
-      ctx.rotate(-0.17);
       ctx.font = `${size}px Bangers, Impact, sans-serif`;
+      // Long SFX in flat strips: shrink to fit the panel width.
+      const tw = ctx.measureText(pn.sfx).width;
+      if (tw > r.w * 0.8) {
+        size = Math.max(22, (size * r.w * 0.8) / tw);
+        ctx.font = `${size}px Bangers, Impact, sans-serif`;
+      }
+      const sx = Math.min(r.w * 0.5, Math.max(r.w * 0.3, Math.min(tw, r.w * 0.8) / 2 + 10));
+      ctx.translate(opts.dir === 'rtl' ? r.x + sx : r.x + r.w - sx, r.y + r.h * 0.78);
+      ctx.rotate(-0.17);
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       ctx.lineJoin = 'round';
@@ -594,7 +648,9 @@ export function renderPage(
 
     ctx.lineWidth = 4;
     ctx.strokeStyle = '#000';
-    ctx.strokeRect(r.x, r.y, r.w, r.h);
+    ctx.lineJoin = 'miter';
+    polyPath(ctx, r.poly);
+    ctx.stroke();
 
     if (opts.editorMarks && pn.imageStale && el) {
       ctx.fillStyle = '#f59e0b';
@@ -611,14 +667,18 @@ export function renderPage(
   page.panels.forEach((pn, i) => {
     const r = rects[i];
     if (!r) return;
+    const area = geo.bubbleAreas[i] ?? r;
+    const gap = geo.gaps[i] ?? 0;
     pn.dialogue.forEach((d, k) => {
       const isSystem = d.kind === 'system';
       if (!d.text.trim() && !(isSystem && d.system?.status)) return;
       const manual = opts.overridePos?.get(d.id) ?? d.pos;
-      const pos = manual ?? defaultPos(k, opts.dir, d.kind);
+      let pos = manual ?? defaultPos(k, opts.dir, d.kind);
+      // Webtoon: the first bubble sits in the white space above the panel.
+      if (!manual && k === 0 && !isSystem && gap >= GAP_FOR_BUBBLES) pos = { x: 0.5, y: -(gap * 0.45) / r.h };
       const x = r.x + pos.x * r.w;
       const y = r.y + pos.y * r.h;
-      const { cx, cy, rx, ry } = isSystem ? drawSystemWindow(ctx, project, d, x, y, r, !manual) : drawBubble(ctx, d, x, y, r, !manual);
+      const { cx, cy, rx, ry } = isSystem ? drawSystemWindow(ctx, project, d, x, y, area, !manual) : drawBubble(ctx, d, x, y, area, !manual);
       bubbles.push({ panelIndex: i, dialogueId: d.id, cx, cy, rx, ry, shape: isSystem ? 'rect' : 'ellipse' });
     });
   });
@@ -628,12 +688,15 @@ export function renderPage(
     const r = rects[idx];
     if (r) {
       // Byte Kitsune marker: cyan with a dark outline, visible on white and on ink
+      const outline = shrinkPolygon(r.poly, -5);
       ctx.lineWidth = 10;
       ctx.strokeStyle = '#0B0B0F';
-      ctx.strokeRect(r.x - 5, r.y - 5, r.w + 10, r.h + 10);
+      polyPath(ctx, outline);
+      ctx.stroke();
       ctx.lineWidth = 5;
       ctx.strokeStyle = '#22D3EE';
-      ctx.strokeRect(r.x - 5, r.y - 5, r.w + 10, r.h + 10);
+      polyPath(ctx, outline);
+      ctx.stroke();
     }
   }
   ctx.restore();
@@ -651,6 +714,53 @@ export async function renderPageBlob(project: Project, page: Page, dir: 'rtl' | 
   return new Promise((resolve, reject) =>
     canvas.toBlob((b) => (b ? resolve(b) : reject(new Error(t('lib.render.exportFailed')))), 'image/png'),
   );
+}
+
+/** Webtoon: one section of the strip as a single PNG. */
+export async function renderStripBlob(project: Project, page: Page): Promise<Blob> {
+  await ensureFonts();
+  const canvas = document.createElement('canvas');
+  canvas.width = STRIP_W;
+  canvas.height = stripGeometry(page.panels).height;
+  renderStrip(canvas.getContext('2d')!, project, page, await loadPageImages(page), { editorMarks: false });
+  return new Promise((resolve, reject) =>
+    canvas.toBlob((b) => (b ? resolve(b) : reject(new Error(t('lib.render.exportFailed')))), 'image/png'),
+  );
+}
+
+/**
+ * Webtoon export: the whole chapter as one strip, cut into images of STRIP_W × SLICE_H
+ * (the last one shorter), as webtoon platforms expect.
+ */
+export async function renderStripSlices(project: Project, chapter: Chapter): Promise<Blob[]> {
+  await ensureFonts();
+  const sections: HTMLCanvasElement[] = [];
+  for (const page of chapter.pages) {
+    const c = document.createElement('canvas');
+    c.width = STRIP_W;
+    c.height = stripGeometry(page.panels).height;
+    renderStrip(c.getContext('2d')!, project, page, await loadPageImages(page), { editorMarks: false });
+    sections.push(c);
+  }
+  const total = sections.reduce((n, c) => n + c.height, 0);
+  const blobs: Blob[] = [];
+  for (let top = 0; top < total; top += SLICE_H) {
+    const slice = document.createElement('canvas');
+    slice.width = STRIP_W;
+    slice.height = Math.min(SLICE_H, total - top);
+    const ctx = slice.getContext('2d')!;
+    let y = -top;
+    for (const c of sections) {
+      if (y + c.height > 0 && y < slice.height) ctx.drawImage(c, 0, y);
+      y += c.height;
+    }
+    blobs.push(
+      await new Promise<Blob>((resolve, reject) =>
+        slice.toBlob((b) => (b ? resolve(b) : reject(new Error(t('lib.render.exportFailed')))), 'image/png'),
+      ),
+    );
+  }
+  return blobs;
 }
 
 export function downloadBlob(blob: Blob, name: string) {

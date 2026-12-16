@@ -51,12 +51,16 @@ export const chapter: Messages['chapter'] = {
     progress: 'Seite {current}/{total}',
     pageFile: 'Kapitel {chapter} Seite {page}.png',
     zipEntry: 'Seite {page}.png',
+    sliceEntry: 'Streifen {n}.png',
     chapterFile: 'Kapitel {chapter} {title}.zip',
   },
 
   pages: {
     title: 'Seiten',
     item: 'Seite {number}',
+    section: 'Abschnitt {number}',
+    sectionsTitle: 'Abschnitte',
+    backSection: '← Abschnitt {number}',
     images: '{done}/{total} Bilder',
     confirmDelete: 'Seite {number} löschen?',
     back: '← Seite {number}',
@@ -68,6 +72,7 @@ export const chapter: Messages['chapter'] = {
     purpose: 'Funktion der Seite',
     layout_one: 'Layout ({count} Panel)',
     layout_other: 'Layout ({count} Panels)',
+    stripHint: 'Webtoon-Format: Jede Seite ist ein Abschnitt eines durchgehenden vertikalen Streifens. Größe, Abstand und Schrägen stellst du pro Panel ein.',
     addPanel: '+ Panel',
     generateMissing: 'Fehlende Bilder generieren',
     exportPng: 'Als PNG exportieren',
@@ -80,6 +85,18 @@ export const chapter: Messages['chapter'] = {
     rewriteCost: 'Seite neu schreiben',
     noPanels: 'Keine Panels erhalten.',
     rewritten: 'Seite neu geschrieben. Tipp: „Auswirkungen prüfen“ für die folgenden Seiten.',
+  },
+
+  strip: {
+    aspect: 'Panel-Form',
+    aspectHint: 'Breite:Höhe, gilt auch fürs Bild',
+    gap: 'Abstand oben',
+    gapHint: 'Weißraum = Tempo',
+    gaps: { tight: 'Eng', normal: 'Normal', beat: 'Weit (Pause, Sprechblase)', scene: 'Szenenwechsel' },
+    slantTop: 'Oberkante',
+    slantBottom: 'Unterkante',
+    slants: { fallStrong: 'Fällt stark →', fall: 'Fällt →', straight: 'Gerade', rise: 'Steigt →', riseStrong: 'Steigt stark →' },
+    fullWidth: 'Volle Breite (randlos)',
   },
 
   inspector: {

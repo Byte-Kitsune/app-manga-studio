@@ -8,10 +8,11 @@ import { estimateImageCost } from '../../lib/cost';
 import { llm, parseJson } from '../../lib/llm';
 import { chapterPlanPrompt, chapterSummaryPrompt, diffChapter, pageRewritePrompt, snapshotChapter, STORY_SYSTEM } from '../../lib/prompts';
 import { panelFromRaw, type RawPanel } from '../../lib/sanitize';
-import { layoutsFor, resolveLayout, type Layout } from '../../lib/layouts';
+import { layoutIconPolys, layoutsFor, resolveLayout, type Layout } from '../../lib/layouts';
 import { t } from '../../i18n';
 import { layoutLabel } from '../../i18n/labels';
-import { downloadBlob, renderPageBlob } from '../../lib/render';
+import { downloadBlob, renderPageBlob, renderStripBlob, renderStripSlices } from '../../lib/render';
+import { aspectValue, stripOf } from '../../lib/strip';
 import { findPanel } from '../../lib/imageJobs';
 import { PageCanvas } from './PageCanvas';
 import { PanelInspector, usePanelActions } from './PanelInspector';
@@ -27,9 +28,26 @@ export function ChapterEditor({ chapterId }: { chapterId: string | null }) {
 function LayoutIcon({ layout }: { layout: Layout }) {
   return (
     <svg viewBox="0 0 100 140" className="layout-icon">
-      {layout.rects.map(([x, y, w, h], i) => (
-        <rect key={i} x={x + 2} y={y * 1.4 + 2} width={w - 4} height={h * 1.4 - 4} />
+      {layoutIconPolys(layout, 1.4, 2.5).map((poly, i) => (
+        <polygon key={i} points={poly.map((p) => `${p.x},${p.y}`).join(' ')} className={layout.panels[i].inset ? 'inset' : undefined} />
       ))}
+    </svg>
+  );
+}
+
+/** Webtoon section icon: the panels stacked with their proportions. */
+function StripIcon({ page }: { page: Page }) {
+  const rows = page.panels.map((pn) => 1 / aspectValue(stripOf(pn).aspect));
+  const total = rows.reduce((a, b) => a + b, 0) || 1;
+  let y = 4;
+  return (
+    <svg viewBox="0 0 100 140" className="layout-icon">
+      {rows.map((h, i) => {
+        const hh = (h / total) * (132 - rows.length * 3);
+        const r = <rect key={i} x={6} y={y} width={88} height={Math.max(2, hh)} className="strip-rect" />;
+        y += hh + 3;
+        return r;
+      })}
     </svg>
   );
 }
@@ -182,17 +200,24 @@ function ChapterWorkspace({ chapter, chIndex }: { chapter: Chapter; chIndex: num
       if (f) f.page.panels.splice(f.panelIndex, 1);
     });
 
+  const webtoon = project.story.format === 'webtoon';
+
   const exportPage = () =>
     page &&
     run(t('chapter.export.pageJob'), async () => {
-      const blob = await renderPageBlob(project, page, settings.readingDirection);
+      const blob = webtoon ? await renderStripBlob(project, page) : await renderPageBlob(project, page, settings.readingDirection);
       downloadBlob(blob, t('chapter.export.pageFile', { chapter: String(chIndex + 1).padStart(2, '0'), page: String(pageIndex + 1).padStart(2, '0') }));
     });
 
   const exportChapter = () =>
     run(t('chapter.export.chapterJob'), async (status) => {
       const zip = new JSZip();
-      for (let i = 0; i < chapter.pages.length; i++) {
+      if (webtoon) {
+        // One continuous strip, cut into slices for webtoon platforms.
+        const slices = await renderStripSlices(project, chapter);
+        slices.forEach((b, i) => zip.file(t('chapter.export.sliceEntry', { n: String(i + 1).padStart(3, '0') }), b));
+      }
+      for (let i = 0; !webtoon && i < chapter.pages.length; i++) {
         status(t('chapter.export.progress', { current: i + 1, total: chapter.pages.length }));
         zip.file(t('chapter.export.zipEntry', { page: String(i + 1).padStart(2, '0') }), await renderPageBlob(project, chapter.pages[i], settings.readingDirection));
       }
@@ -268,7 +293,7 @@ function ChapterWorkspace({ chapter, chIndex }: { chapter: Chapter; chIndex: num
       <div className="chapter-body">
         <aside className="pages-pane">
           <div className="pane-head">
-            <h3>{t('chapter.pages.title')}</h3>
+            <h3>{t(webtoon ? 'chapter.pages.sectionsTitle' : 'chapter.pages.title')}</h3>
             <button className="tiny" onClick={addPage}>
               +
             </button>
@@ -284,9 +309,9 @@ function ChapterWorkspace({ chapter, chIndex }: { chapter: Chapter; chIndex: num
                   setPanelId(undefined);
                 }}
               >
-                <LayoutIcon layout={resolveLayout(pg.layoutId, pg.panels.length)} />
+                {webtoon ? <StripIcon page={pg} /> : <LayoutIcon layout={resolveLayout(pg.layoutId, pg.panels.length)} />}
                 <div>
-                  <div className="li-title">{t('chapter.pages.item', { number: i + 1 })}</div>
+                  <div className="li-title">{t(webtoon ? 'chapter.pages.section' : 'chapter.pages.item', { number: i + 1 })}</div>
                   <div className="li-sub">
                     {t('chapter.pages.images', { done, total: pg.panels.length })}
                   </div>
@@ -316,6 +341,7 @@ function ChapterWorkspace({ chapter, chIndex }: { chapter: Chapter; chIndex: num
               project={project}
               page={page}
               dir={settings.readingDirection}
+              format={project.story.format}
               selectedPanelId={panelId}
               onSelectPanel={setPanelId}
               onMoveBubble={(pid, did, pos) =>
@@ -337,7 +363,7 @@ function ChapterWorkspace({ chapter, chIndex }: { chapter: Chapter; chIndex: num
           ) : panel ? (
             <>
               <button className="ghost tiny back" onClick={() => setPanelId(undefined)}>
-                {t('chapter.pages.back', { number: pageIndex + 1 })}
+                {t(webtoon ? 'chapter.pages.backSection' : 'chapter.pages.back', { number: pageIndex + 1 })}
               </button>
               <PanelInspector
                 key={panel.id}
@@ -350,11 +376,14 @@ function ChapterWorkspace({ chapter, chIndex }: { chapter: Chapter; chIndex: num
             </>
           ) : page ? (
             <div className="inspector">
-              <h3>{t('chapter.page.title', { number: pageIndex + 1 })}</h3>
+              <h3>{t(webtoon ? 'chapter.pages.section' : 'chapter.page.title', { number: pageIndex + 1 })}</h3>
               <p className="hint">{t('chapter.page.selectHint')}</p>
               <Field label={t('chapter.page.purpose')}>
                 <TextArea value={page.notes} rows={2} onChange={(v) => setChapter((ch) => void (ch.pages[pageIndex].notes = v))} />
               </Field>
+              {webtoon ? (
+                <p className="hint">{t('chapter.page.stripHint')}</p>
+              ) : (
               <Field label={t('chapter.page.layout', { count: page.panels.length })}>
                 <div className="layouts">
                   {layouts.map((l) => (
@@ -369,6 +398,7 @@ function ChapterWorkspace({ chapter, chIndex }: { chapter: Chapter; chIndex: num
                   ))}
                 </div>
               </Field>
+              )}
               <div className="toolbar">
                 <button onClick={addPanel}>{t('chapter.page.addPanel')}</button>
                 <button onClick={() => generateMissing('page')}>{t('chapter.page.generateMissing')}</button>

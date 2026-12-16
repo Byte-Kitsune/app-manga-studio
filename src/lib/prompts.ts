@@ -1,5 +1,5 @@
 import type { Chapter, Character, Dialogue, ImageRef, Page, Panel, Project, StatusSnapshot, Variant, WorldEntry } from '../types';
-import { DIALOGUE_KINDS, SHOTS } from '../types';
+import { DIALOGUE_KINDS, SHOTS, STRIP_ASPECTS } from '../types';
 import type { CharacterLook, WorldLook } from './projectOps';
 import { findSnapshot } from './projectOps';
 
@@ -136,13 +136,32 @@ const PANEL_SCHEMA = `{
 }`;
 
 const PANEL_RULES = `Rules:
-- 3 to 6 panels per page (splash pages with 1 panel only for big moments).
+- LAYOUT_RULE
 - At most 3 main characters per panel, preferably 1–2.
 - At most 3 speech bubbles per panel, short sentences.
 - Pick the matching look/variant of characters and objects (age, outfit, grade) via "variantIds".
 - "system" dialogue is a game-UI window (status, new skill, quest) drawn by the app – use it sparingly, only at key moments; its text may have several short lines separated by newlines.
 - Vary the shots deliberately.
 - The "description" must be understandable to an artist on its own.`;
+
+const PAGE_LAYOUT_RULE =
+  '2 to 5 panels per page, mostly large full-width panels; small detail shots (hands, objects, reactions) can be extra panels. Use a 1-panel splash page for big moments.';
+const STRIP_LAYOUT_RULE = `Webtoon format: the chapter is ONE vertical scroll strip read on a phone; each "page" is just a section of it (3 to 8 panels stacked top to bottom, each spanning the width of the strip).
+- Pace with white space via "strip.gap": 0 = rapid action, 1 = normal, 2 = a beat / room for a speech bubble above the panel, 3 = scene or time change.
+- Shape via "strip.aspect": wide (21:9, 16:9) for establishing shots and quick beats, tall (3:4, 2:3, 9:16) for dramatic vertical moments, falls and reveals.
+- Slanted edges ("strip.slantTop"/"slantBottom", -1…1, positive rises to the right) for action and tension only; "strip.fullWidth" for big moments.`;
+
+function panelRules(p: Project): string {
+  return PANEL_RULES.replace('LAYOUT_RULE', p.story.format === 'webtoon' ? STRIP_LAYOUT_RULE : PAGE_LAYOUT_RULE);
+}
+
+function panelSchema(p: Project): string {
+  if (p.story.format !== 'webtoon') return PANEL_SCHEMA;
+  return PANEL_SCHEMA.replace(
+    /\n}$/,
+    `,\n  "strip": { "aspect": "one of: ${STRIP_ASPECTS.join(', ')}", "gap": 0, "slantTop": 0, "slantBottom": 0, "fullWidth": false }\n}`,
+  );
+}
 
 export function chapterPlanPrompt(p: Project, chIndex: number, pageCount: number, extra: string): string {
   const ch = p.chapters[chIndex];
@@ -156,12 +175,12 @@ TASK: Draft chapter ${chIndex + 1}${ch.title ? ` "${ch.title}"` : ''}${arcOf(p, 
 Goal / content of this chapter according to the author: ${ch.goal || '(open – continue the story in a meaningful way)'}
 ${extra ? `Additional requests: ${extra}` : ''}
 
-${PANEL_RULES}
+${panelRules(p)}
 
 ${languageRule(p)}
 
 Response format:
-{ "title": "chapter title", "pages": [ { "notes": "purpose of the page in one sentence", "panels": [ ${PANEL_SCHEMA} ] } ] }`;
+{ "title": "chapter title", "pages": [ { "notes": "purpose of the page in one sentence", "panels": [ ${panelSchema(p)} ] } ] }`;
 }
 
 export function pageRewritePrompt(p: Project, chIndex: number, pageIndex: number, instruction: string): string {
@@ -177,12 +196,12 @@ ${chapterText(p, ch)}
 TASK: Rewrite page ${pageIndex + 1} so that it fits seamlessly between the previous and the following page.
 Author's request: ${instruction || 'Improve the page (pacing, visual storytelling, dialogue).'}
 
-${PANEL_RULES}
+${panelRules(p)}
 
 ${languageRule(p)}
 
 Response format:
-{ "notes": "purpose of the page", "panels": [ ${PANEL_SCHEMA} ] }`;
+{ "notes": "purpose of the page", "panels": [ ${panelSchema(p)} ] }`;
 }
 
 export function ripplePrompt(p: Project, chIndex: number, diffText: string, instruction: string): string {

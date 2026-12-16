@@ -20,7 +20,7 @@ Manga Studio is a local web app for people who have a manga story in their head 
 - **Arcs and world structure** – chapters belong to arcs with an in-story time frame; world entries can be nested (village → kingdom → continent).
 - **The story doesn't have to be finished** – work chapter by chapter along a rough arc; “What happens next?” suggests directions.
 - **Impact check** – change something on a page and the AI proposes adjustments to the following panels and later chapter goals; accept each one individually.
-- **Real pages** – layout presets (right-to-left or left-to-right), draggable speech bubbles, PNG/ZIP export.
+- **Webtoon or pages** – per project: a vertical scroll strip (panel shape, white space for pacing, slanted edges; bubbles can sit in the gaps; exported as 800 px slices) or printed-style pages with layouts focused on large, full-width panels, slanted dividers, full-bleed splashes and small insets (right-to-left or left-to-right). Draggable speech bubbles, PNG/ZIP export.
 - **Works with Claude Code** – an MCP endpoint lets Claude develop the story with you and maintain characters, world, storyboards and images directly in the app.
 
 ## Quick start
@@ -133,7 +133,7 @@ Adding an interface language: copy `src/i18n/locales/en` to `src/i18n/locales/<c
 | `src/lib/merge.ts` | Three-way merge used when the project changed elsewhere |
 | `src/lib/prompts.ts` | All prompts and the chapter diff for the impact check |
 | `src/lib/imageJobs.ts` | Builds image jobs: prompt + references (sheets, location image, previous panel) |
-| `src/lib/layouts.ts`, `render.ts` | Page layouts and the canvas renderer for pages, bubbles and SFX |
+| `src/lib/layouts.ts`, `strip.ts`, `render.ts` | Page layouts, webtoon strip geometry and the canvas renderer for pages, strips, bubbles and SFX |
 | `src/lib/migrate.ts` | Upgrades older projects and backups |
 | `server/` | Node backend: storage, sync events, image generation (fal), story AI (fal / Anthropic SDK / Claude CLI), backups, MCP server |
 | `Dockerfile`, `compose*.yaml` | Production and dev containers |

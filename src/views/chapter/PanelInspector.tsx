@@ -1,8 +1,9 @@
 import { useState } from 'react';
 import { useStore } from '../../store';
-import type { Dialogue, ImageRef, Panel, Variant } from '../../types';
-import { DIALOGUE_KINDS, SHOTS, uid } from '../../types';
-import { t } from '../../i18n';
+import type { Dialogue, ImageRef, Panel, StripGap, StripLook, Variant } from '../../types';
+import { DIALOGUE_KINDS, SHOTS, STRIP_ASPECTS, uid } from '../../types';
+import { stripOf } from '../../lib/strip';
+import { t, type MessageKey } from '../../i18n';
 import { dialogueKindLabel, shotLabel } from '../../i18n/labels';
 import { Field, Lightbox, NumSelect, TextArea, TextInput, Thumb } from '../../ui';
 import { estimateImageCost } from '../../lib/cost';
@@ -116,6 +117,13 @@ export function PanelInspector({ chapterId, panel, panelNumber, onMove, onDelete
           ))}
         </select>
       </Field>
+
+      {project.story.format === 'webtoon' && (
+        <StripFields
+          strip={stripOf(panel)}
+          onChange={(strip, aspectChanged) => set({ strip, ...(aspectChanged && panel.selectedImageId ? { imageStale: true } : {}) })}
+        />
+      )}
 
       <Field label={t('chapter.inspector.characters')} hint={t('chapter.inspector.charactersHint')}>
         <div className="chips">
@@ -318,6 +326,66 @@ function SystemFields({ d, onChange }: { d: Dialogue; onChange: (s: NonNullable<
           {t('chapter.inspector.system.full')}
         </label>
       )}
+    </div>
+  );
+}
+
+const SLANTS: [number, MessageKey][] = [
+  [-1, 'chapter.strip.slants.fallStrong'],
+  [-0.5, 'chapter.strip.slants.fall'],
+  [0, 'chapter.strip.slants.straight'],
+  [0.5, 'chapter.strip.slants.rise'],
+  [1, 'chapter.strip.slants.riseStrong'],
+];
+const GAPS: [StripGap, MessageKey][] = [
+  [0, 'chapter.strip.gaps.tight'],
+  [1, 'chapter.strip.gaps.normal'],
+  [2, 'chapter.strip.gaps.beat'],
+  [3, 'chapter.strip.gaps.scene'],
+];
+
+/** Webtoon: size, spacing and edges of the panel in the vertical strip. */
+function StripFields({ strip, onChange }: { strip: StripLook; onChange: (s: StripLook, aspectChanged: boolean) => void }) {
+  const set = (patch: Partial<StripLook>) => onChange({ ...strip, ...patch }, patch.aspect !== undefined && patch.aspect !== strip.aspect);
+  const slantSelect = (value: number, key: 'slantTop' | 'slantBottom') => (
+    <select value={value} onChange={(e) => set({ [key]: Number(e.target.value) })}>
+      {SLANTS.map(([v, key]) => (
+        <option key={v} value={v}>
+          {t(key)}
+        </option>
+      ))}
+    </select>
+  );
+  return (
+    <div className="strip-fields">
+      <div className="row">
+        <Field label={t('chapter.strip.aspect')} hint={t('chapter.strip.aspectHint')}>
+          <select value={strip.aspect} onChange={(e) => set({ aspect: e.target.value })}>
+            {STRIP_ASPECTS.map((a) => (
+              <option key={a} value={a}>
+                {a}
+              </option>
+            ))}
+          </select>
+        </Field>
+        <Field label={t('chapter.strip.gap')} hint={t('chapter.strip.gapHint')}>
+          <select value={strip.gap} onChange={(e) => set({ gap: Number(e.target.value) as StripGap })}>
+            {GAPS.map(([g, key]) => (
+              <option key={g} value={g}>
+                {t(key)}
+              </option>
+            ))}
+          </select>
+        </Field>
+      </div>
+      <div className="row">
+        <Field label={t('chapter.strip.slantTop')}>{slantSelect(strip.slantTop, 'slantTop')}</Field>
+        <Field label={t('chapter.strip.slantBottom')}>{slantSelect(strip.slantBottom, 'slantBottom')}</Field>
+      </div>
+      <label className="check">
+        <input type="checkbox" checked={strip.fullWidth} onChange={(e) => set({ fullWidth: e.target.checked })} />
+        {t('chapter.strip.fullWidth')}
+      </label>
     </div>
   );
 }

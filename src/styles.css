@@ -179,9 +179,13 @@ nav { display: flex; gap: 2px; }
 .page-item:hover { background: var(--panel-2); }
 .page-item.active { background: var(--panel-2); outline: 1px solid var(--accent); }
 .layout-icon { width: 34px; height: 48px; flex: none; background: #fff; border-radius: 2px; }
-.layout-icon rect { fill: #d9dde4; stroke: var(--brand-base); stroke-width: 2; }
+.layout-icon polygon { fill: #d9dde4; stroke: var(--brand-base); stroke-width: 2; stroke-linejoin: miter; }
+.layout-icon polygon.inset { fill: #b8c0cc; stroke: #fff; stroke-width: 3; paint-order: stroke; }
 .canvas-pane { flex: 1; display: flex; justify-content: center; align-items: flex-start; overflow: auto; padding: 16px; background: #07070A; }
 .page-canvas { height: calc(100vh - 150px); max-width: 100%; aspect-ratio: 1200 / 1700; object-fit: contain; box-shadow: 0 6px 30px rgba(0, 0, 0, 0.6); cursor: pointer; touch-action: none; }
+/* Webtoon section: phone-like width, scrolls vertically in the pane. */
+.page-canvas.strip { height: auto; width: min(100%, 460px); aspect-ratio: auto; flex: none; }
+.layout-icon rect.strip-rect { fill: #d9dde4; stroke: var(--brand-base); stroke-width: 2; }
 .inspector-pane { width: 380px; border-left: 1px solid var(--line); overflow: auto; padding: 12px 14px; background: var(--panel); }
 .inspector .field { margin-bottom: 10px; }
 .back { margin-bottom: 8px; }

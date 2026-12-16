@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useStore } from '../store';
-import type { Arc, Chapter, ImageRef, StoryBible } from '../types';
+import type { Arc, Chapter, ComicFormat, ImageRef, StoryBible } from '../types';
 import { newArc, newChapter } from '../types';
 import { Empty, Field, TextArea, TextInput, Thumb } from '../ui';
 import { allImages, removeArc } from '../lib/projectOps';
@@ -65,6 +65,12 @@ export function StoryView({ openChapter }: { openChapter: (id: string) => void }
               <TextInput value={s.tone} onChange={(v) => set({ tone: v })} placeholder={t('story.bible.tonePlaceholder')} />
             </Field>
           </div>
+          <Field label={t('story.bible.format')} hint={t('story.bible.formatHint')}>
+            <select value={s.format} onChange={(e) => set({ format: e.target.value as ComicFormat })}>
+              <option value="webtoon">{t('story.bible.formats.webtoon')}</option>
+              <option value="pages">{t('story.bible.formats.pages')}</option>
+            </select>
+          </Field>
           <Field label={t('story.bible.language')} hint={t('story.bible.languageHint')}>
             <input
               type="text"

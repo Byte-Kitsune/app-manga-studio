@@ -1,5 +1,6 @@
 import type { Dialogue, DialogueKind, ID, Panel, Project, SystemWindow } from '../types';
 import { DIALOGUE_KINDS, SHOTS, newPanel, uid } from '../types';
+import { cleanStrip } from './strip';
 
 export interface RawDialogue {
   speakerId?: string | null;
@@ -21,6 +22,8 @@ export interface RawPanel {
   variantIds?: Record<string, string>;
   dialogue?: RawDialogue[];
   sfx?: string;
+  /** Webtoon format only. */
+  strip?: unknown;
 }
 
 export function cleanIds(p: Project, ids: unknown, kind: 'char' | 'world'): string[] {
@@ -103,5 +106,6 @@ export function panelFromRaw(p: Project, raw: RawPanel): Panel {
     variantIds: cleanVariantIds(p, raw.variantIds, characterIds, worldIds),
     dialogue: cleanDialogue(p, raw.dialogue),
     sfx: String(raw.sfx ?? ''),
+    ...(raw.strip ? { strip: cleanStrip(raw.strip) } : {}),
   });
 }

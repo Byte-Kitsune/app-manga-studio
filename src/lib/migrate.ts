@@ -56,6 +56,11 @@ export function migrateProject(raw: unknown): Project {
     p.story = { ...p.story, styleRefs: p.story.styleRefs ?? [] };
     p.version = 3;
   }
+  if (p.version === 3) {
+    // v4: comic format (pages or webtoon strip). Panel strip settings are optional.
+    p.story = { ...p.story, format: p.story.format ?? 'pages' };
+    p.version = 4;
+  }
   p.story.language ||= 'English';
   return p as Project;
 }

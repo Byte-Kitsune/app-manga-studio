@@ -49,12 +49,16 @@ export const chapter = {
     progress: 'Page {current}/{total}',
     pageFile: 'Chapter {chapter} Page {page}.png',
     zipEntry: 'Page {page}.png',
+    sliceEntry: 'Strip {n}.png',
     chapterFile: 'Chapter {chapter} {title}.zip',
   },
 
   pages: {
     title: 'Pages',
     item: 'Page {number}',
+    section: 'Section {number}',
+    sectionsTitle: 'Sections',
+    backSection: '← Section {number}',
     images: '{done}/{total} images',
     confirmDelete: 'Delete page {number}?',
     back: '← Page {number}',
@@ -66,6 +70,7 @@ export const chapter = {
     purpose: 'Purpose of the page',
     layout_one: 'Layout ({count} panel)',
     layout_other: 'Layout ({count} panels)',
+    stripHint: 'Webtoon format: each page is a section of one continuous vertical strip. Set size, spacing and slants per panel.',
     addPanel: '+ Panel',
     generateMissing: 'Generate missing images',
     exportPng: 'Export as PNG',
@@ -78,6 +83,18 @@ export const chapter = {
     rewriteCost: 'Rewrite page',
     noPanels: 'No panels received.',
     rewritten: 'Page rewritten. Tip: use “Check impact” for the following pages.',
+  },
+
+  strip: {
+    aspect: 'Panel shape',
+    aspectHint: 'width:height, also used for the image',
+    gap: 'Space above',
+    gapHint: 'white space = pacing',
+    gaps: { tight: 'Tight', normal: 'Normal', beat: 'Wide (beat, bubble)', scene: 'Scene change' },
+    slantTop: 'Top edge',
+    slantBottom: 'Bottom edge',
+    slants: { fallStrong: 'Falls steeply →', fall: 'Falls →', straight: 'Straight', rise: 'Rises →', riseStrong: 'Rises steeply →' },
+    fullWidth: 'Full width (edge to edge)',
   },
 
   inspector: {

@@ -1,18 +1,21 @@
 import { useEffect, useRef, useState } from 'react';
-import type { Page, Project } from '../../types';
-import { PAGE_H, PAGE_W } from '../../lib/layouts';
-import { ensureFonts, loadPageImages, renderPage, type RenderResult } from '../../lib/render';
+import type { ComicFormat, Page, Project } from '../../types';
+import { PAGE_H, PAGE_W, panelAt } from '../../lib/layouts';
+import { ensureFonts, loadPageImages, renderPage, renderStrip, type RenderResult } from '../../lib/render';
+import { STRIP_W, stripGeometry } from '../../lib/strip';
 
 interface Props {
   project: Project;
   page: Page;
   dir: 'rtl' | 'ltr';
+  /** Webtoon: the page is drawn as a section of the vertical strip. */
+  format: ComicFormat;
   selectedPanelId?: string;
   onSelectPanel: (id: string | undefined) => void;
   onMoveBubble: (panelId: string, dialogueId: string, pos: { x: number; y: number }) => void;
 }
 
-export function PageCanvas({ project, page, dir, selectedPanelId, onSelectPanel, onMoveBubble }: Props) {
+export function PageCanvas({ project, page, dir, format, selectedPanelId, onSelectPanel, onMoveBubble }: Props) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [images, setImages] = useState<Map<string, HTMLImageElement | null>>(new Map());
   const [fontsReady, setFontsReady] = useState(false);
@@ -34,22 +37,22 @@ export function PageCanvas({ project, page, dir, selectedPanelId, onSelectPanel,
     };
   }, [imageKey]);
 
+  const strip = format === 'webtoon';
+  const width = strip ? STRIP_W : PAGE_W;
+  const height = strip ? stripGeometry(page.panels).height : PAGE_H;
+
   const draw = () => {
     const ctx = canvasRef.current?.getContext('2d');
     if (!ctx) return;
-    hits.current = renderPage(ctx, project, page, images, {
-      dir,
-      editorMarks: true,
-      selectedPanelId,
-      overridePos: override.current,
-    });
+    const opts = { editorMarks: true, selectedPanelId, overridePos: override.current };
+    hits.current = strip ? renderStrip(ctx, project, page, images, opts) : renderPage(ctx, project, page, images, { ...opts, dir });
   };
 
-  useEffect(draw, [project, page, images, dir, selectedPanelId, fontsReady]);
+  useEffect(draw, [project, page, images, dir, strip, height, selectedPanelId, fontsReady]);
 
   const toPage = (e: React.PointerEvent) => {
     const r = canvasRef.current!.getBoundingClientRect();
-    return { x: ((e.clientX - r.left) / r.width) * PAGE_W, y: ((e.clientY - r.top) / r.height) * PAGE_H };
+    return { x: ((e.clientX - r.left) / r.width) * width, y: ((e.clientY - r.top) / r.height) * height };
   };
 
   const onDown = (e: React.PointerEvent) => {
@@ -67,7 +70,7 @@ export function PageCanvas({ project, page, dir, selectedPanelId, onSelectPanel,
         return;
       }
     }
-    const idx = h.panels.findIndex((r) => x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h);
+    const idx = panelAt(h.panels, x, y);
     onSelectPanel(idx >= 0 ? page.panels[idx].id : undefined);
   };
 
@@ -93,9 +96,9 @@ export function PageCanvas({ project, page, dir, selectedPanelId, onSelectPanel,
   return (
     <canvas
       ref={canvasRef}
-      width={PAGE_W}
-      height={PAGE_H}
-      className="page-canvas"
+      width={width}
+      height={height}
+      className={strip ? 'page-canvas strip' : 'page-canvas'}
       onPointerDown={onDown}
       onPointerMove={onMove}
       onPointerUp={onUp}

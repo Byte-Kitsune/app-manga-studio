@@ -12,10 +12,11 @@ import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
 import * as z from 'zod';
 import type { Chapter, Character, ImageRef, Page, Panel, Project, Variant, WorldEntry } from '../src/types.ts';
-import { DIALOGUE_KINDS, SHOTS, WORLD_KINDS, newArc, newChapter, newCharacter, newVariant, newWorldEntry, uid } from '../src/types.ts';
+import { DIALOGUE_KINDS, SHOTS, STRIP_ASPECTS, WORLD_KINDS, newArc, newChapter, newCharacter, newVariant, newWorldEntry, uid } from '../src/types.ts';
 import { cleanDialogue, cleanIds, cleanShot, cleanVariantIds, panelFromRaw, type RawPanel } from '../src/lib/sanitize.ts';
 import { allImages, createsCycle, removeArc, removeCharacter, removeStatusSnapshot, removeVariant, removeWorldEntry } from '../src/lib/projectOps.ts';
 import { LAYOUTS, layoutsFor } from '../src/lib/layouts.ts';
+import { cleanStrip, stripOf } from '../src/lib/strip.ts';
 import { findPanel } from '../src/lib/imageJobs.ts';
 import type { GenerateRequest } from '../src/lib/llmTypes.ts';
 import { generateImages } from './generate.ts';
@@ -39,6 +40,9 @@ How to work with it:
   stays consistent). Panels pick a variant per character/world entry via variantIds.
 - Status windows: characters have status snapshots (set_status: grouped fields; hidden fields only show in the "full" view).
   A dialogue of kind "system" is a game-UI window drawn by the app: title + text lines, optionally a status snapshot.
+- Format (story.format): "webtoon" = each chapter is one vertical scroll strip; its pages are sections of the strip, page
+  layouts are ignored and every panel has a "strip" setting (aspect = panel shape and image ratio, gap = white space above
+  it for pacing and speech bubbles, slantTop/slantBottom, fullWidth). "pages" = printed-style pages with layoutId.
 - Panels: 1–3 characters each, describe only what is visible. Never put text into image descriptions – dialogue, SFX and
   system windows are rendered by the app. Shots: ${SHOTS.map((s) => s.id).join(', ')}.
 - Image generation costs real money (≈ $0.08 per image at 1K) – generate one image unless asked otherwise.
@@ -101,6 +105,7 @@ function panelView(pn: Panel) {
     variantIds: pn.variantIds,
     dialogue: pn.dialogue.map((d) => ({ id: d.id, speakerId: d.speakerId, kind: d.kind, text: d.text, ...(d.system ? { system: d.system } : {}) })),
     sfx: pn.sfx,
+    ...(pn.strip ? { strip: pn.strip } : {}),
     useContinuity: pn.useContinuity,
     selectedImageId: pn.selectedImageId ?? null,
     imageIds: pn.images.map((i) => i.id),
@@ -114,7 +119,7 @@ function pageView(pg: Page, index: number) {
 
 function pickLayout(layoutId: string | undefined, count: number): string {
   const l = layoutId && LAYOUTS.find((x) => x.id === layoutId);
-  if (l && l.rects.length === count) return l.id;
+  if (l && l.panels.length === count) return l.id;
   return layoutsFor(count)[0].id;
 }
 
@@ -174,12 +179,27 @@ const panelFields = {
   variantIds: z.record(z.string(), z.string()).optional().describe('Character/world entry ID → variant ID shown in this panel'),
   dialogue: z.array(dialogueInput).optional(),
   sfx: z.string().optional().describe('Sound effect, rendered by the app'),
+  strip: z
+    .object({
+      aspect: z.enum(STRIP_ASPECTS).optional().describe('Panel shape (width:height), also the image aspect ratio. Default 4:3'),
+      gap: z.number().int().min(0).max(3).optional().describe('White space above: 0 tight (action), 1 normal, 2 beat / bubble space, 3 scene change'),
+      slantTop: z.number().min(-1).max(1).optional().describe('Slant of the top edge, positive rises to the right'),
+      slantBottom: z.number().min(-1).max(1).optional(),
+      fullWidth: z.boolean().optional().describe('Edge to edge instead of with side margins'),
+    })
+    .optional()
+    .describe('Webtoon format only: size and spacing of the panel in the vertical strip'),
 };
 const panelInput = z.object(panelFields);
 
 const pageInput = z.object({
   notes: z.string().optional().describe('Purpose of the page'),
-  layoutId: z.string().optional().describe('Layout ID matching the panel count (see get_overview.layouts); auto-picked if omitted'),
+  layoutId: z
+    .string()
+    .optional()
+    .describe(
+      'Layout ID matching the panel count (see get_overview.layouts); auto-picked if omitted. Prefer large full-width panels: "*-rows", "*-slant" (slanted dividers), "*-hero", "1-bleed" (full-page bleed). insetPanels are small detail shots drawn on top of the panel before them.',
+    ),
   panels: z.array(panelInput).min(1).max(7),
 });
 
@@ -267,7 +287,11 @@ function createServer(): McpServer {
             panelsWithoutImage: panels.filter((pn) => !pn.selectedImageId).length,
           };
         }),
-        layouts: LAYOUTS.map((l) => ({ id: l.id, panels: l.rects.length })),
+        layouts: LAYOUTS.map((l) => ({
+          id: l.id,
+          panels: l.panels.length,
+          ...(l.panels.some((x) => x.inset) ? { insetPanels: l.panels.flatMap((x, i) => (x.inset ? [i + 1] : [])) } : {}),
+        })),
         costsUsd: Number(p.costs.reduce((n, c) => n + c.usd, 0).toFixed(2)),
       });
     },
@@ -285,6 +309,7 @@ function createServer(): McpServer {
         tone: z.string().optional(),
         artStyle: z.string().optional().describe('Goes into every image prompt (black and white only)'),
         arcNotes: z.string().optional().describe('Rough story arc, turning points, ending'),
+        format: z.enum(['webtoon', 'pages']).optional().describe('webtoon = vertical scroll strip per chapter, pages = printed-style pages'),
       },
     },
     async (args) => {
@@ -483,7 +508,7 @@ function createServer(): McpServer {
         if (notes !== undefined) pg.notes = notes;
         if (layoutId !== undefined) {
           const l = LAYOUTS.find((x) => x.id === layoutId);
-          if (!l || l.rects.length !== pg.panels.length) throw new ToolError(`Layout ${layoutId} does not fit ${pg.panels.length} panels.`);
+          if (!l || l.panels.length !== pg.panels.length) throw new ToolError(`Layout ${layoutId} does not fit ${pg.panels.length} panels.`);
           pg.layoutId = layoutId;
         }
       }, SOURCE);
@@ -517,7 +542,7 @@ function createServer(): McpServer {
         useContinuity: z.boolean().optional().describe('Send the previous panel as continuity reference'),
       },
     },
-    async ({ chapterId, panelId, description, shot, characterIds, worldIds, variantIds, dialogue, sfx, useContinuity }) => {
+    async ({ chapterId, panelId, description, shot, characterIds, worldIds, variantIds, dialogue, sfx, strip, useContinuity }) => {
       const { project } = await mutateProject((d) => {
         const f = findPanel(d as Project, chapterId, panelId);
         if (!f) throw new ToolError(`Panel ${panelId} not found in chapter ${chapterId}.`);
@@ -531,6 +556,11 @@ function createServer(): McpServer {
         if (dialogue !== undefined) pn.dialogue = cleanDialogue(d as Project, dialogue);
         if (sfx !== undefined) pn.sfx = sfx;
         if (useContinuity !== undefined) pn.useContinuity = useContinuity;
+        if (strip !== undefined) {
+          const next = cleanStrip({ ...stripOf(pn), ...strip })!;
+          if (next.aspect !== stripOf(pn).aspect && pn.images.length) pn.imageStale = true;
+          pn.strip = next;
+        }
         const contentChanged = [description, shot, characterIds, worldIds, variantIds].some((v) => v !== undefined);
         if (contentChanged && pn.images.length) pn.imageStale = true;
       }, SOURCE);
