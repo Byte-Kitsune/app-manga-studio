@@ -133,7 +133,7 @@ const PANEL_SCHEMA = `{
   "variantIds": { "character or world ID": "variant ID (look/version shown in this panel; omit for the base look)" },
   "dialogue": [{ "speakerId": "character ID, or null for the narrator", "kind": "${DIALOGUE_KINDS.map((k) => k.id).join(' | ')}", "text": "short, max. ~20 words", "title": "only for kind system: window header, e.g. STATUS, NEW SKILL, QUEST", "status": "only for kind system, optional: { characterId, snapshotId, full } to show a status snapshot" }],
   "sfx": "sound effect onomatopoeia, or empty",
-  "fill": "optional, only for panels without a picture: black | white (transitions, silence) | impact (black with a white flash); omit for normal panels"
+  "fill": "optional, only for panels without a picture: black | white (transitions, silence) | impact (black with a white flash) | structure (black with faint geometric lines); omit for normal panels"
 }`;
 
 const PANEL_RULES = `Rules:

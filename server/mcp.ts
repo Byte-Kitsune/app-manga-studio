@@ -192,9 +192,9 @@ const panelFields = {
     .optional()
     .describe('Webtoon format only: size and spacing of the panel in the vertical strip'),
   fill: z
-    .enum(['black', 'white', 'impact', 'none'])
+    .enum(['black', 'white', 'impact', 'structure', 'none'])
     .optional()
-    .describe('Solid panel drawn by the app instead of an image: black/white transition, impact = black with a white flash. "none" = normal image panel'),
+    .describe('Solid panel drawn by the app instead of an image: black/white transition, impact = black with a white flash, structure = black with faint geometric lines. "none" = normal image panel'),
 };
 const panelInput = z.object(panelFields);
 

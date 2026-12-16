@@ -57,6 +57,10 @@ export async function ensureFonts(): Promise<void> {
 function drawFill(ctx: CanvasRenderingContext2D, fill: NonNullable<Page['panels'][number]['fill']>, r: PxRect) {
   ctx.fillStyle = fill === 'white' ? '#fff' : '#000';
   ctx.fillRect(r.x, r.y, r.w, r.h);
+  if (fill === 'structure') {
+    drawStructure(ctx, r);
+    return;
+  }
   if (fill !== 'impact') return;
   // Deterministic zigzag (no randomness, so the page looks the same on every render).
   const pts: XY[] = [];
@@ -77,6 +81,51 @@ function drawFill(ctx: CanvasRenderingContext2D, fill: NonNullable<Page['panels'
     ctx.beginPath();
     pts.forEach((p, k) => (k ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y)));
     ctx.stroke();
+  }
+  ctx.restore();
+}
+
+/** Faint concentric rings and radiating lines on black – the structure behind everything. */
+function drawStructure(ctx: CanvasRenderingContext2D, r: PxRect) {
+  const cx = r.x + r.w / 2;
+  const cy = r.y + r.h * 0.46;
+  const maxR = Math.hypot(r.w, r.h) * 0.6;
+  ctx.save();
+  ctx.strokeStyle = '#fff';
+  ctx.lineWidth = 1.2;
+  // Rings: closer together near the centre, fading outwards.
+  for (let i = 1; i <= 14; i++) {
+    const rad = maxR * (i / 14) ** 1.6;
+    ctx.globalAlpha = 0.22 * (1 - i / 16);
+    ctx.beginPath();
+    ctx.arc(cx, cy, rad, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+  // Rays, every third one a little longer and brighter.
+  for (let k = 0; k < 36; k++) {
+    const a = (k / 36) * Math.PI * 2;
+    const long = k % 3 === 0;
+    ctx.globalAlpha = long ? 0.16 : 0.08;
+    ctx.beginPath();
+    ctx.moveTo(cx + Math.cos(a) * maxR * 0.04, cy + Math.sin(a) * maxR * 0.04);
+    ctx.lineTo(cx + Math.cos(a) * maxR * (long ? 0.9 : 0.55), cy + Math.sin(a) * maxR * (long ? 0.9 : 0.55));
+    ctx.stroke();
+  }
+  // A few small diamonds where rays cross rings.
+  ctx.fillStyle = '#fff';
+  for (const [k, i] of [[0, 5], [6, 7], [12, 4], [21, 8], [27, 6], [33, 9]] as const) {
+    const a = (k / 36) * Math.PI * 2;
+    const rad = maxR * (i / 14) ** 1.6;
+    const x = cx + Math.cos(a) * rad;
+    const y = cy + Math.sin(a) * rad;
+    ctx.globalAlpha = 0.3;
+    ctx.beginPath();
+    ctx.moveTo(x, y - 4);
+    ctx.lineTo(x + 4, y);
+    ctx.lineTo(x, y + 4);
+    ctx.lineTo(x - 4, y);
+    ctx.closePath();
+    ctx.fill();
   }
   ctx.restore();
 }

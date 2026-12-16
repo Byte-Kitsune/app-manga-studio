@@ -140,6 +140,7 @@ export const chapter: Messages['chapter'] = {
       black: 'Schwarze Fläche',
       white: 'Weiße Fläche',
       impact: 'Aufprall (schwarz mit weißem Blitz)',
+      structure: 'Struktur (schwarz mit feinen geometrischen Linien)',
       noImage: 'Wird von der App gezeichnet – kein Bild nötig. Sprechblasen und SFX funktionieren trotzdem.',
     },
     image: 'Bild',

@@ -138,6 +138,7 @@ export const chapter = {
       black: 'Black panel',
       white: 'White panel',
       impact: 'Impact (black with white flash)',
+      structure: 'Structure (black with faint geometric lines)',
       noImage: 'Drawn by the app – no image needed. Bubbles and SFX still work.',
     },
     image: 'Image',

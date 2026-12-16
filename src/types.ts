@@ -129,9 +129,9 @@ export interface Panel {
   fill?: PanelFill;
 }
 
-/** black / white = plain colour, impact = black with a jagged white flash. */
-export type PanelFill = 'black' | 'white' | 'impact';
-export const PANEL_FILLS: PanelFill[] = ['black', 'white', 'impact'];
+/** black / white = plain colour, impact = black with a jagged white flash, structure = black with faint geometric lines (the Worldsight motif). */
+export type PanelFill = 'black' | 'white' | 'impact' | 'structure';
+export const PANEL_FILLS: PanelFill[] = ['black', 'white', 'impact', 'structure'];
 
 /** How a chapter is laid out: printed-style pages or one vertical scroll strip (webtoon). */
 export type ComicFormat = 'pages' | 'webtoon';

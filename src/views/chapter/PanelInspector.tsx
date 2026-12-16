@@ -353,6 +353,7 @@ const FILL_LABELS: Record<PanelFill, MessageKey> = {
   black: 'chapter.inspector.fill.black',
   white: 'chapter.inspector.fill.white',
   impact: 'chapter.inspector.fill.impact',
+  structure: 'chapter.inspector.fill.structure',
 };
 
 const SLANTS: [number, MessageKey][] = [
