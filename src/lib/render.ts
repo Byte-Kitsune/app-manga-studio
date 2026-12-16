@@ -53,6 +53,34 @@ export async function ensureFonts(): Promise<void> {
   }
 }
 
+/** Solid panel: black, white, or black with a jagged white impact flash across it. */
+function drawFill(ctx: CanvasRenderingContext2D, fill: NonNullable<Page['panels'][number]['fill']>, r: PxRect) {
+  ctx.fillStyle = fill === 'white' ? '#fff' : '#000';
+  ctx.fillRect(r.x, r.y, r.w, r.h);
+  if (fill !== 'impact') return;
+  // Deterministic zigzag (no randomness, so the page looks the same on every render).
+  const pts: XY[] = [];
+  const steps = 9;
+  for (let i = 0; i <= steps; i++) {
+    const tx = i / steps;
+    const wobble = (i % 2 ? -1 : 1) * (0.12 + ((i * 37) % 5) * 0.03);
+    pts.push({ x: r.x + tx * r.w, y: r.y + r.h * (0.62 - tx * 0.24 + wobble * 0.35) });
+  }
+  ctx.save();
+  ctx.strokeStyle = '#fff';
+  ctx.lineJoin = 'miter';
+  ctx.shadowColor = '#fff';
+  ctx.shadowBlur = 18;
+  for (const [width, alpha] of [[9, 0.25], [3.5, 1]] as const) {
+    ctx.globalAlpha = alpha;
+    ctx.lineWidth = width;
+    ctx.beginPath();
+    pts.forEach((p, k) => (k ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y)));
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
 function polyPath(ctx: CanvasRenderingContext2D, poly: XY[]) {
   ctx.beginPath();
   poly.forEach((p, k) => (k ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y)));
@@ -594,7 +622,9 @@ function drawPanels(
     ctx.save();
     polyPath(ctx, r.poly);
     ctx.clip();
-    if (el) {
+    if (pn.fill) {
+      drawFill(ctx, pn.fill, r);
+    } else if (el) {
       const s = Math.max(r.w / el.width, r.h / el.height);
       const w = el.width * s;
       const h = el.height * s;

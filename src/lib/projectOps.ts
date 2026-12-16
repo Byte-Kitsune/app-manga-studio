@@ -69,6 +69,11 @@ export function createsCycle(p: Project, id: ID, parentId: ID | null): boolean {
   return false;
 }
 
+/** Panels drawn as a solid fill need no generated image. */
+export function needsImage(pn: Panel): boolean {
+  return !pn.fill;
+}
+
 // ---------------------------------------------------------------- looks
 
 /** What a character looks like in a given variant (empty variant fields fall back to the base). */

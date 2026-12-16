@@ -20,6 +20,7 @@ export const lib = {
   },
   panelGen: {
     panelNotFound: 'Panel not found.',
+    fillPanel: 'This panel is a solid fill and needs no image.',
     characterNotFound: 'Character not found.',
     worldNotFound: 'World entry not found.',
     variantNotFound: 'Variant not found.',

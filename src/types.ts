@@ -125,7 +125,13 @@ export interface Panel {
   useContinuity: boolean;
   /** Webtoon format only: size and spacing in the vertical strip (missing = defaults). */
   strip?: StripLook;
+  /** Solid panel drawn by the app instead of a generated image (black/white transitions, impacts). */
+  fill?: PanelFill;
 }
+
+/** black / white = plain colour, impact = black with a jagged white flash. */
+export type PanelFill = 'black' | 'white' | 'impact';
+export const PANEL_FILLS: PanelFill[] = ['black', 'white', 'impact'];
 
 /** How a chapter is laid out: printed-style pages or one vertical scroll strip (webtoon). */
 export type ComicFormat = 'pages' | 'webtoon';

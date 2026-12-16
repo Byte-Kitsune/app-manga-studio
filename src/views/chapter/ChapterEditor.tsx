@@ -13,6 +13,7 @@ import { t } from '../../i18n';
 import { layoutLabel } from '../../i18n/labels';
 import { downloadBlob, renderPageBlob, renderStripBlob, renderStripSlices } from '../../lib/render';
 import { aspectValue, stripOf } from '../../lib/strip';
+import { needsImage } from '../../lib/projectOps';
 import { findPanel } from '../../lib/imageJobs';
 import { PageCanvas } from './PageCanvas';
 import { PanelInspector, usePanelActions } from './PanelInspector';
@@ -138,7 +139,7 @@ function ChapterWorkspace({ chapter, chIndex }: { chapter: Chapter; chIndex: num
 
   const generateMissing = async (scope: 'page' | 'chapter') => {
     const targets = (scope === 'page' && page ? [page] : chapter.pages).flatMap((pg) =>
-      pg.panels.filter((pn) => (!pn.selectedImageId || pn.imageStale) && pn.description.trim()).map((pn) => pn.id),
+      pg.panels.filter((pn) => needsImage(pn) && (!pn.selectedImageId || pn.imageStale) && pn.description.trim()).map((pn) => pn.id),
     );
     if (!targets.length) return toast(t('chapter.missing.allDone'));
     if (!confirm(t('chapter.missing.confirm', { count: targets.length, cost: `$${estimateImageCost(settings, targets.length).toFixed(2)}` }))) return;
@@ -299,7 +300,7 @@ function ChapterWorkspace({ chapter, chIndex }: { chapter: Chapter; chIndex: num
             </button>
           </div>
           {chapter.pages.map((pg, i) => {
-            const done = pg.panels.filter((p) => p.selectedImageId && !p.imageStale).length;
+            const done = pg.panels.filter((p) => !needsImage(p) || (p.selectedImageId && !p.imageStale)).length;
             return (
               <div
                 key={pg.id}

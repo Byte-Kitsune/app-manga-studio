@@ -141,6 +141,7 @@ function panelJob(p: Project, chapterId: string, panelId: string, refine?: strin
     };
   }
 
+  if (panel.fill) throw new Error(t('lib.panelGen.fillPanel'));
   if (!panel.description.trim()) throw new Error(t('lib.panelGen.noDescription'));
   const continuity = panel.useContinuity ? previousPanelImage(p, ch, pageIndex, panelIndex) : null;
   const { refs, info } = collectRefs(p, panel, 0, continuity);

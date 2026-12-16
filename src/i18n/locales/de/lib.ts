@@ -22,6 +22,7 @@ export const lib: Messages['lib'] = {
   },
   panelGen: {
     panelNotFound: 'Panel nicht gefunden.',
+    fillPanel: 'Dieses Panel ist eine Farbfläche und braucht kein Bild.',
     characterNotFound: 'Figur nicht gefunden.',
     worldNotFound: 'Welteintrag nicht gefunden.',
     variantNotFound: 'Variante nicht gefunden.',

@@ -14,7 +14,7 @@ import * as z from 'zod';
 import type { Chapter, Character, ImageRef, Page, Panel, Project, Variant, WorldEntry } from '../src/types.ts';
 import { DIALOGUE_KINDS, SHOTS, STRIP_ASPECTS, WORLD_KINDS, newArc, newChapter, newCharacter, newVariant, newWorldEntry, uid } from '../src/types.ts';
 import { cleanDialogue, cleanIds, cleanShot, cleanVariantIds, panelFromRaw, type RawPanel } from '../src/lib/sanitize.ts';
-import { allImages, createsCycle, removeArc, removeCharacter, removeStatusSnapshot, removeVariant, removeWorldEntry } from '../src/lib/projectOps.ts';
+import { allImages, createsCycle, needsImage, removeArc, removeCharacter, removeStatusSnapshot, removeVariant, removeWorldEntry } from '../src/lib/projectOps.ts';
 import { LAYOUTS, layoutsFor } from '../src/lib/layouts.ts';
 import { cleanStrip, stripOf } from '../src/lib/strip.ts';
 import { findPanel } from '../src/lib/imageJobs.ts';
@@ -106,6 +106,7 @@ function panelView(pn: Panel) {
     dialogue: pn.dialogue.map((d) => ({ id: d.id, speakerId: d.speakerId, kind: d.kind, text: d.text, ...(d.system ? { system: d.system } : {}) })),
     sfx: pn.sfx,
     ...(pn.strip ? { strip: pn.strip } : {}),
+    ...(pn.fill ? { fill: pn.fill } : {}),
     useContinuity: pn.useContinuity,
     selectedImageId: pn.selectedImageId ?? null,
     imageIds: pn.images.map((i) => i.id),
@@ -189,6 +190,10 @@ const panelFields = {
     })
     .optional()
     .describe('Webtoon format only: size and spacing of the panel in the vertical strip'),
+  fill: z
+    .enum(['black', 'white', 'impact', 'none'])
+    .optional()
+    .describe('Solid panel drawn by the app instead of an image: black/white transition, impact = black with a white flash. "none" = normal image panel'),
 };
 const panelInput = z.object(panelFields);
 
@@ -284,7 +289,7 @@ function createServer(): McpServer {
             hasSummary: Boolean(ch.summary.trim()),
             pages: ch.pages.length,
             panels: panels.length,
-            panelsWithoutImage: panels.filter((pn) => !pn.selectedImageId).length,
+            panelsWithoutImage: panels.filter((pn) => needsImage(pn) && !pn.selectedImageId).length,
           };
         }),
         layouts: LAYOUTS.map((l) => ({
@@ -542,7 +547,7 @@ function createServer(): McpServer {
         useContinuity: z.boolean().optional().describe('Send the previous panel as continuity reference'),
       },
     },
-    async ({ chapterId, panelId, description, shot, characterIds, worldIds, variantIds, dialogue, sfx, strip, useContinuity }) => {
+    async ({ chapterId, panelId, description, shot, characterIds, worldIds, variantIds, dialogue, sfx, strip, fill, useContinuity }) => {
       const { project } = await mutateProject((d) => {
         const f = findPanel(d as Project, chapterId, panelId);
         if (!f) throw new ToolError(`Panel ${panelId} not found in chapter ${chapterId}.`);
@@ -556,6 +561,10 @@ function createServer(): McpServer {
         if (dialogue !== undefined) pn.dialogue = cleanDialogue(d as Project, dialogue);
         if (sfx !== undefined) pn.sfx = sfx;
         if (useContinuity !== undefined) pn.useContinuity = useContinuity;
+        if (fill !== undefined) {
+          if (fill === 'none') delete pn.fill;
+          else pn.fill = fill;
+        }
         if (strip !== undefined) {
           const next = cleanStrip({ ...stripOf(pn), ...strip })!;
           if (next.aspect !== stripOf(pn).aspect && pn.images.length) pn.imageStale = true;
@@ -645,7 +654,7 @@ function createServer(): McpServer {
     async ({ chapterId, pageId }) => {
       const ch = chapterOf(await requireProject(), chapterId);
       const pages = pageId ? ch.pages.filter((pg) => pg.id === pageId) : ch.pages;
-      const targets = pages.flatMap((pg) => pg.panels.filter((pn) => (!pn.selectedImageId || pn.imageStale) && pn.description.trim()).map((pn) => pn.id));
+      const targets = pages.flatMap((pg) => pg.panels.filter((pn) => needsImage(pn) && (!pn.selectedImageId || pn.imageStale) && pn.description.trim()).map((pn) => pn.id));
       const done: string[] = [];
       let cost = 0;
       for (const panelId of targets) {

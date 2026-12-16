@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useStore } from '../../store';
-import type { Dialogue, ImageRef, Panel, StripGap, StripLook, Variant } from '../../types';
-import { DIALOGUE_KINDS, SHOTS, STRIP_ASPECTS, uid } from '../../types';
+import type { Dialogue, ImageRef, Panel, PanelFill, StripGap, StripLook, Variant } from '../../types';
+import { DIALOGUE_KINDS, PANEL_FILLS, SHOTS, STRIP_ASPECTS, uid } from '../../types';
 import { stripOf } from '../../lib/strip';
 import { t, type MessageKey } from '../../i18n';
 import { dialogueKindLabel, shotLabel } from '../../i18n/labels';
@@ -219,6 +219,23 @@ export function PanelInspector({ chapterId, panel, panelNumber, onMove, onDelete
       </Field>
 
       <h4>{t('chapter.inspector.image')}</h4>
+      <Field label={t('chapter.inspector.fill.label')} hint={t('chapter.inspector.fill.hint')}>
+        <select
+          value={panel.fill ?? ''}
+          onChange={(e) => set({ fill: (e.target.value || undefined) as PanelFill | undefined })}
+        >
+          <option value="">{t('chapter.inspector.fill.none')}</option>
+          {PANEL_FILLS.map((f) => (
+            <option key={f} value={f}>
+              {t(FILL_LABELS[f])}
+            </option>
+          ))}
+        </select>
+      </Field>
+      {panel.fill ? (
+        <p className="hint">{t('chapter.inspector.fill.noImage')}</p>
+      ) : (
+      <>
       <label className="check">
         <input type="checkbox" checked={panel.useContinuity} onChange={(e) => set({ useContinuity: e.target.checked })} />
         {t('chapter.inspector.continuity')}
@@ -245,6 +262,8 @@ export function PanelInspector({ chapterId, panel, panelNumber, onMove, onDelete
             {t('chapter.inspector.refine')}
           </button>
         </div>
+      )}
+      </>
       )}
       {panel.images.length > 0 && (
         <div className="thumb-grid small">
@@ -329,6 +348,12 @@ function SystemFields({ d, onChange }: { d: Dialogue; onChange: (s: NonNullable<
     </div>
   );
 }
+
+const FILL_LABELS: Record<PanelFill, MessageKey> = {
+  black: 'chapter.inspector.fill.black',
+  white: 'chapter.inspector.fill.white',
+  impact: 'chapter.inspector.fill.impact',
+};
 
 const SLANTS: [number, MessageKey][] = [
   [-1, 'chapter.strip.slants.fallStrong'],
