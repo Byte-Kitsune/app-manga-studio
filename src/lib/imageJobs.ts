@@ -4,7 +4,7 @@
  */
 import type { Chapter, ImageRef, Panel, Project } from '../types';
 import { nearestAspect, panelRects, resolveLayout } from './layouts';
-import { GAP_FOR_BUBBLES, GAP_PX, stripOf } from './strip';
+import { stripOf } from './strip';
 import {
   characterSheetPrompt,
   panelPrompt,
@@ -93,15 +93,16 @@ function appendStyle(p: Project, refs: ImageRef[], startIndex: number): StyleRef
   return { from, count: style.length };
 }
 
-/** Where bubbles will cover the picture (null = nowhere, e.g. the only bubble sits in the webtoon gap above). */
+/**
+ * Where bubbles will cover the picture, so the model keeps that area calm (null = no hint).
+ * Webtoons get no hint: bubbles sit in the gaps or over the art, and the hint made the model
+ * leave empty white bands. Narration boxes are small and never need room.
+ */
 function bubbleArea(p: Project, panel: Panel): string | null {
-  const shown = panel.dialogue.filter((d) => d.text.trim() || d.kind === 'system');
+  if (p.story.format === 'webtoon') return null;
+  const shown = panel.dialogue.filter((d) => d.kind !== 'narration' && (d.text.trim() || d.kind === 'system'));
   if (!shown.length) return null;
-  // Same rule as the renderer: in a webtoon, the first bubble moves into a wide gap above the panel.
-  const firstInGap = p.story.format === 'webtoon' && GAP_PX[stripOf(panel).gap] >= GAP_FOR_BUBBLES && panel.dialogue[0]?.kind !== 'system';
-  const inside = firstInGap ? panel.dialogue.slice(1).filter((d) => d.text.trim() || d.kind === 'system') : shown;
-  if (!inside.length) return null;
-  return inside.some((d) => d.kind === 'system') ? 'middle' : 'upper part';
+  return shown.some((d) => d.kind === 'system') ? 'middle' : 'upper part';
 }
 
 /** Panel aspect ratio from the page layout (identical for both reading directions). */
