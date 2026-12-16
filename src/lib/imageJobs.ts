@@ -4,7 +4,7 @@
  */
 import type { Chapter, ImageRef, Panel, Project } from '../types';
 import { nearestAspect, panelRects, resolveLayout } from './layouts';
-import { stripOf } from './strip';
+import { GAP_FOR_BUBBLES, GAP_PX, stripOf } from './strip';
 import {
   characterSheetPrompt,
   panelPrompt,
@@ -93,6 +93,17 @@ function appendStyle(p: Project, refs: ImageRef[], startIndex: number): StyleRef
   return { from, count: style.length };
 }
 
+/** Where bubbles will cover the picture (null = nowhere, e.g. the only bubble sits in the webtoon gap above). */
+function bubbleArea(p: Project, panel: Panel): string | null {
+  const shown = panel.dialogue.filter((d) => d.text.trim() || d.kind === 'system');
+  if (!shown.length) return null;
+  // Same rule as the renderer: in a webtoon, the first bubble moves into a wide gap above the panel.
+  const firstInGap = p.story.format === 'webtoon' && GAP_PX[stripOf(panel).gap] >= GAP_FOR_BUBBLES && panel.dialogue[0]?.kind !== 'system';
+  const inside = firstInGap ? panel.dialogue.slice(1).filter((d) => d.text.trim() || d.kind === 'system') : shown;
+  if (!inside.length) return null;
+  return inside.some((d) => d.kind === 'system') ? 'middle' : 'upper part';
+}
+
 /** Panel aspect ratio from the page layout (identical for both reading directions). */
 function panelAspect(p: Project, ch: Chapter, pageIndex: number, panelIndex: number): string {
   const page = ch.pages[pageIndex];
@@ -125,7 +136,7 @@ function panelJob(p: Project, chapterId: string, panelId: string, refine?: strin
   if (!panel.description.trim()) throw new Error(t('lib.panelGen.noDescription'));
   const continuity = panel.useContinuity ? previousPanelImage(ch, pageIndex, panelIndex) : null;
   const { refs, info } = collectRefs(p, panel, 0, continuity);
-  if (panel.dialogue.some((d) => d.text.trim() || d.kind === 'system')) info.bubbleArea = 'upper part';
+  info.bubbleArea = bubbleArea(p, panel);
   return {
     prompt: panelPrompt(p, panel, info),
     references: refs,

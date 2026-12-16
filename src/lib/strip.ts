@@ -15,6 +15,8 @@ export const GAP_PX: Record<StripGap, number> = { 0: 18, 1: 70, 2: 180, 3: 380 }
 /** Vertical offset of a fully slanted edge, as a share of the strip width. */
 const SLANT = 0.09;
 const BOTTOM_PAD = 40;
+/** A gap at least this high above a panel takes the panel's first bubble (webtoon style). */
+export const GAP_FOR_BUBBLES = 150;
 /** Webtoon platforms recommend images of at most ~1280 px height at 800 px width. */
 export const SLICE_H = 1280;
 

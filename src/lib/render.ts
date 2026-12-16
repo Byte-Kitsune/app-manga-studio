@@ -3,7 +3,7 @@ import { imageElement } from './api';
 import { PAGE_H, PAGE_W, panelRects, resolveLayout, shrinkPolygon, type PxPanel, type PxRect, type XY } from './layouts';
 import { t } from '../i18n';
 import { findSnapshot, statusGroups } from './projectOps';
-import { SLICE_H, STRIP_W, stripGeometry, type StripGeometry } from './strip';
+import { GAP_FOR_BUBBLES, SLICE_H, STRIP_W, stripGeometry, type StripGeometry } from './strip';
 
 export interface BubbleHit {
   panelIndex: number;
@@ -560,8 +560,6 @@ export function renderStrip(
   return drawPanels(ctx, project, page, images, { ...opts, dir: 'ltr' }, stripGeometry(page.panels));
 }
 
-/** A big gap above a panel is where its first bubble goes by default (webtoon style). */
-const GAP_FOR_BUBBLES = 150;
 
 function drawPanels(
   ctx: CanvasRenderingContext2D,

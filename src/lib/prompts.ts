@@ -290,8 +290,13 @@ Response format: { "name": "", "description": "", "visual": "" }`;
 
 // ---------------------------------------------------------------- Image prompts
 
+/** What kind of comic the images are for – webtoons must not drift into a Japanese manga look. */
+function comicKind(p: Project): string {
+  return p.story.format === 'webtoon' ? 'a black-and-white Korean webtoon (manhwa)' : 'a black-and-white manga';
+}
+
 const BW_RULES =
-  'Strictly black-and-white manga ink artwork. No color at all – objects described with a colour (e.g. a red button) are still drawn in black, white and grey. No text of any kind: no letters, digits, names, titles, labels, notes, captions, speech bubbles, watermark or signature. Signs, screens, clock faces, displays, packaging and documents are blank or show only abstract marks.';
+  'Strictly black-and-white artwork (ink lines and grayscale). No color at all – objects described with a colour (e.g. a red button) are still drawn in black, white and grey. No text of any kind: no letters, digits, names, titles, labels, notes, captions, speech bubbles, watermark or signature. Signs, screens, clock faces, displays, packaging and documents are blank or show only abstract marks.';
 
 /** Reference image numbers (1-based) of the style references, if any. */
 export interface StyleRefs {
@@ -314,7 +319,7 @@ export function characterSheetPrompt(p: Project, c: Character, look: CharacterLo
   const variant = look.variant
     ? `This is the "${look.variant.name}" version of the character.${baseRef ? ` Reference image ${baseRef} shows the same character in their base look: keep their identity (face, eyes, distinguishing marks) recognisable and change only what the description below says. Redraw every view – including all four head close-ups – for this version (age, hairstyle, outfit); do not copy any part of the reference unchanged.` : ''}`
     : '';
-  return `Character reference sheet (model sheet) for a black-and-white Japanese manga.
+  return `Character reference sheet (model sheet) for ${comicKind(p)}.
 Art style: ${p.story.artStyle}.
 Character: ${c.name}. ${variant}
 Appearance: ${look.appearance}. Outfit: ${look.outfit}. Personality (show it in the expressions): ${c.personality}.
@@ -346,7 +351,7 @@ Description of this version: ${look.visual}.`
     : w.visual
       ? `Visual details: ${w.visual}.`
       : '';
-  return `${subject} for a black-and-white Japanese manga.
+  return `${subject} for ${comicKind(p)}.
 Art style: ${p.story.artStyle}.
 ${w.name}: ${w.description}. ${variant}
 ${styleRule(style)}
@@ -372,14 +377,14 @@ export function panelPrompt(p: Project, panel: Panel, refs: PanelRefs): string {
   const world = refs.world
     .map(({ look, refIndex }) => `- ${look.name}${refIndex ? ` (see reference image ${refIndex}, keep its design exactly)` : ''}: ${look.visual}`)
     .join('\n');
-  return `A single manga panel (exactly one image, no panel grid, no borders).
+  return `A single panel of ${comicKind(p)} (exactly one image, no panel grid, no borders).
 Art style: ${p.story.artStyle}.
 Camera: ${shot}.
 Scene: ${panel.description}
 ${chars ? `Characters in this panel:\n${chars}` : 'No main characters in this panel.'}
 ${world ? `Setting / objects:\n${world}` : ''}
 ${refs.continuityIndex ? `Reference image ${refs.continuityIndex} is the previous panel of the same scene: keep environment, lighting and outfits continuous, but use a new composition as described.` : ''}
-${refs.bubbleArea ? `Leave some calm empty space in the ${refs.bubbleArea} of the image for speech bubbles that will be added later.` : ''}
+${refs.bubbleArea ? `Keep the ${refs.bubbleArea} of the picture visually calm (simple background, no faces or important details there) so speech bubbles can be placed on top later – but still draw the scene through that area: no empty white band, border or frame inside the image.` : ''}
 ${styleRule(refs.style)}
 ${BW_RULES}`;
 }
@@ -389,7 +394,7 @@ export function panelRefinePrompt(instruction: string, refs: PanelRefs): string 
     .filter((x) => x.refIndex)
     .map(({ look, refIndex }) => `${look.name} must match reference image ${refIndex}`)
     .join('; ');
-  return `Edit image 1 (a manga panel): ${instruction}.
+  return `Edit image 1 (a comic panel): ${instruction}.
 Keep the composition, art style and everything not mentioned unchanged. ${chars ? `${chars}.` : ''}
 ${styleRule(refs.style)}
 ${BW_RULES}`;
