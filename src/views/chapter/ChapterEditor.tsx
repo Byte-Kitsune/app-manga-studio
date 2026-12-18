@@ -4,7 +4,7 @@ import { useStore } from '../../store';
 import type { Chapter, Page } from '../../types';
 import { newPanel, uid } from '../../types';
 import { Empty, Field, TextArea, TextInput } from '../../ui';
-import { estimateImageCost } from '../../lib/cost';
+import { estimateImageCost, estimateSketchCost } from '../../lib/cost';
 import { llm, parseJson } from '../../lib/llm';
 import { chapterPlanPrompt, chapterSummaryPrompt, diffChapter, pageRewritePrompt, snapshotChapter, STORY_SYSTEM } from '../../lib/prompts';
 import { panelFromRaw, type RawPanel } from '../../lib/sanitize';
@@ -62,7 +62,7 @@ function ChapterWorkspace({ chapter, chIndex }: { chapter: Chapter; chIndex: num
   const [pageCount, setPageCount] = useState(8);
   const [wishes, setWishes] = useState('');
   const [pageInstruction, setPageInstruction] = useState('');
-  const { patchPanel, generate } = usePanelActions(chapter.id);
+  const { patchPanel, generate, sketch } = usePanelActions(chapter.id);
 
   const pageIndex = Math.max(0, chapter.pages.findIndex((p) => p.id === pageId));
   const page: Page | undefined = chapter.pages[pageIndex];
@@ -147,6 +147,22 @@ function ChapterWorkspace({ chapter, chIndex }: { chapter: Chapter; chIndex: num
     for (const id of targets) {
       const ok = await generate(id, 1);
       if (!ok) break;
+    }
+  };
+
+  /** Layout sketches for panels that still need an image and have no up-to-date sketch. */
+  const sketchMissing = async (scope: 'page' | 'chapter') => {
+    const targets = (scope === 'page' && page ? [page] : chapter.pages).flatMap((pg) =>
+      pg.panels
+        .filter((pn) => needsImage(pn) && pn.description.trim() && (!pn.sketch || pn.sketchStale) && (!pn.selectedImageId || pn.imageStale))
+        .map((pn) => pn.id),
+    );
+    if (!targets.length) return toast(t('chapter.sketches.allDone'));
+    if (!confirm(t('chapter.sketches.confirm', { count: targets.length, cost: `$${estimateSketchCost(settings, targets.length).toFixed(2)}` }))) return;
+    // Sketches need no continuity, so a few run side by side.
+    for (let i = 0; i < targets.length; i += 4) {
+      const results = await Promise.all(targets.slice(i, i + 4).map((id) => sketch(id)));
+      if (results.some((ok) => !ok)) break;
     }
   };
 
@@ -245,6 +261,9 @@ function ChapterWorkspace({ chapter, chIndex }: { chapter: Chapter; chIndex: num
           </button>
           <button className="ghost" onClick={summarize}>
             {t('chapter.toolbar.summarize')}
+          </button>
+          <button className="ghost" onClick={() => sketchMissing('chapter')}>
+            {t('chapter.toolbar.sketchChapter')}
           </button>
           <button className="ghost" onClick={() => generateMissing('chapter')}>
             {t('chapter.toolbar.missingImages')}
@@ -402,6 +421,7 @@ function ChapterWorkspace({ chapter, chIndex }: { chapter: Chapter; chIndex: num
               )}
               <div className="toolbar">
                 <button onClick={addPanel}>{t('chapter.page.addPanel')}</button>
+                <button onClick={() => sketchMissing('page')}>{t('chapter.page.sketchMissing')}</button>
                 <button onClick={() => generateMissing('page')}>{t('chapter.page.generateMissing')}</button>
                 <button className="ghost" onClick={exportPage}>
                   {t('chapter.page.exportPng')}

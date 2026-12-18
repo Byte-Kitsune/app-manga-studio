@@ -127,6 +127,10 @@ export interface Panel {
   strip?: StripLook;
   /** Solid panel drawn by the app instead of a generated image (black/white transitions, impacts). */
   fill?: PanelFill;
+  /** Cheap rough pencil sketch of the composition; used as layout reference for the real image. */
+  sketch?: ImageRef;
+  /** Content changed after the sketch was made – it is no longer sent as layout reference. */
+  sketchStale?: boolean;
 }
 
 /** black / white = plain colour, impact = black with a jagged white flash, structure = black with faint geometric lines (the Worldsight motif). */
@@ -210,7 +214,7 @@ export interface CostEntry {
 }
 
 export interface Project {
-  version: 5;
+  version: 6;
   story: StoryBible;
   characters: Character[];
   world: WorldEntry[];
@@ -241,6 +245,9 @@ export interface GenerationSettings {
   editModel: string;
   resolution: '0.5K' | '1K' | '2K';
   costPerImage: number;
+  /** Cheap text-to-image endpoint for layout sketches (FLUX-style `image_size` parameters). */
+  sketchModel: string;
+  costPerSketch: number;
   safetyTolerance: '1' | '2' | '3' | '4' | '5' | '6';
 }
 
@@ -262,6 +269,8 @@ export const DEFAULT_GENERATION_SETTINGS: GenerationSettings = {
   editModel: 'fal-ai/nano-banana-2/edit',
   resolution: '1K',
   costPerImage: 0.08,
+  sketchModel: 'fal-ai/flux-2/klein/9b',
+  costPerSketch: 0.006,
   safetyTolerance: '4',
 };
 
@@ -322,7 +331,7 @@ export function uid(): ID {
 
 export function emptyProject(): Project {
   return {
-    version: 5,
+    version: 6,
     story: {
       title: 'My Manga',
       language: 'English',

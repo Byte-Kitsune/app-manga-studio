@@ -1,7 +1,7 @@
 import { createFalClient, type FalClient } from '@fal-ai/client';
 import type { GenerationSettings, ImageRef } from '../src/types.ts';
 import { uid } from '../src/types.ts';
-import { estimateImageCost } from '../src/lib/cost.ts';
+import { estimateImageCost, estimateSketchCost } from '../src/lib/cost.ts';
 import type { ImageJob } from '../src/lib/imageJobs.ts';
 import { HttpError } from './errors.ts';
 import { getSecret, putImageFile, readImageFile, sniffImageType } from './storage.ts';
@@ -65,6 +65,29 @@ export async function runImageJob(job: ImageJob, numImages: number, settings: Ge
   }
   if (!images.length) throw new HttpError(422, 'The model returned no image (possibly blocked by the safety filter).');
   return { images, cost: estimateImageCost(settings, images.length) };
+}
+
+/** Runs a layout sketch on the cheap text-to-image model (FLUX-style `image_size` input) and stores it. */
+export async function runSketchJob(job: ImageJob, settings: GenerationSettings): Promise<{ image: ImageRef; cost: number }> {
+  if (!job.sketch) throw new HttpError(400, 'Not a sketch job.');
+  const client = await fal();
+  const result = await client.subscribe(settings.sketchModel, {
+    input: { prompt: job.prompt, image_size: job.sketch, num_images: 1, output_format: 'jpeg', enable_safety_checker: true },
+    logs: false,
+  });
+  const data = result.data as { images?: { url: string }[] };
+  const url = data.images?.[0]?.url;
+  if (!url) throw new HttpError(422, 'The sketch model returned no image.');
+  const image: ImageRef = { id: uid(), createdAt: Date.now(), prompt: job.prompt, note: job.note };
+  try {
+    const res = await fetch(url);
+    if (!res.ok) throw new Error(String(res.status));
+    await putImageFile(image.id, new Uint8Array(await res.arrayBuffer()));
+  } catch {
+    image.remoteUrl = url;
+  }
+  uploads.set(image.id, url);
+  return { image, cost: estimateSketchCost(settings, 1) };
 }
 
 /** Text via fal `openrouter/router`. */

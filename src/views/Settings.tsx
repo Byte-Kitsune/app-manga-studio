@@ -237,6 +237,15 @@ export function SettingsView() {
         </Field>
       </div>
       <div className="row">
+        <Field label={t('settings.images.sketchModel')}>
+          <TextInput value={settings.sketchModel} onChange={(v) => set({ sketchModel: v })} />
+        </Field>
+        <Field label={t('settings.images.pricePerSketch')}>
+          <input type="number" step="0.001" value={settings.costPerSketch} onChange={(e) => set({ costPerSketch: Number(e.target.value) })} />
+        </Field>
+      </div>
+      <p className="hint">{withCodeParams(t('settings.images.sketchModelHint'), ['prompt', 'image_size', 'num_images'])}</p>
+      <div className="row">
         <Field label={t('settings.images.readingDirection')}>
           <select value={settings.readingDirection} onChange={(e) => set({ readingDirection: e.target.value as Settings['readingDirection'] })}>
             <option value="rtl">{t('settings.images.rtl')}</option>

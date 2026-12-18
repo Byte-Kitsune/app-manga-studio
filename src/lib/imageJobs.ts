@@ -8,6 +8,7 @@ import { stripOf } from './strip';
 import {
   characterSheetPrompt,
   panelPrompt,
+  panelSketchPrompt,
   panelRefinePrompt,
   sheetRefinePrompt,
   styleRefImages,
@@ -29,6 +30,8 @@ export interface ImageJob {
   note: string;
   /** Label for the cost entry. */
   costLabel: string;
+  /** Layout sketch job: runs on the cheap sketch model with an explicit pixel size. */
+  sketch?: { width: number; height: number };
 }
 
 export function findPanel(p: Project, chapterId: string, panelId: string) {
@@ -62,9 +65,9 @@ function previousPanelImage(p: Project, ch: Chapter, pageIndex: number, panelInd
 const MAX_REFS = 12;
 
 /** `withStyle` false for edits: the image being edited already sets the style. */
-function collectRefs(p: Project, panel: Panel, startIndex: number, continuity: ImageRef | null, withStyle = true) {
+function collectRefs(p: Project, panel: Panel, startIndex: number, continuity: ImageRef | null, withStyle = true, layoutSketch = false) {
   const refs: ImageRef[] = [];
-  const info: PanelRefs = { characters: [], world: [], continuityIndex: null, style: null, bubbleArea: null };
+  const info: PanelRefs = { characters: [], world: [], continuityIndex: null, sketchIndex: null, style: null, bubbleArea: null };
   const variants = panel.variantIds ?? {};
   for (const cid of panel.characterIds.slice(0, 4)) {
     const c = p.characters.find((x) => x.id === cid);
@@ -89,6 +92,10 @@ function collectRefs(p: Project, panel: Panel, startIndex: number, continuity: I
   if (continuity) {
     refs.push(continuity);
     info.continuityIndex = startIndex + refs.length;
+  }
+  if (layoutSketch && panel.sketch && !panel.sketchStale) {
+    refs.push(panel.sketch);
+    info.sketchIndex = startIndex + refs.length;
   }
   if (withStyle) info.style = appendStyle(p, refs, startIndex);
   return { refs, info };
@@ -147,7 +154,7 @@ function panelJob(p: Project, chapterId: string, panelId: string, refine?: strin
   if (panel.fill) throw new Error(t('lib.panelGen.fillPanel'));
   if (!panel.description.trim()) throw new Error(t('lib.panelGen.noDescription'));
   const continuity = panel.useContinuity ? previousPanelImage(p, ch, pageIndex, panelIndex) : null;
-  const { refs, info } = collectRefs(p, panel, 0, continuity);
+  const { refs, info } = collectRefs(p, panel, 0, continuity, true, true);
   info.bubbleArea = bubbleArea(p, panel);
   return {
     prompt: panelPrompt(p, panel, info),
@@ -209,6 +216,41 @@ function worldJob(p: Project, worldId: string, variantId?: string): ImageJob {
     note: v ? t('world.image.variantNote', { variant: v.name }) : t('world.image.note'),
     costLabel: t('world.image.cost', { name: look.name }),
   };
+}
+
+/** Pixel size for a layout sketch: long side 1024, multiples of 16 (stays under one megapixel). */
+function sketchSize(aspect: string): { width: number; height: number } {
+  const [w, h] = aspect.split(':').map(Number);
+  const ratio = w && h ? w / h : 4 / 3;
+  const snap = (v: number) => Math.max(256, Math.round(v / 16) * 16);
+  return ratio >= 1 ? { width: 1024, height: snap(1024 / ratio) } : { width: snap(1024 * ratio), height: 1024 };
+}
+
+/** Cheap rough pencil sketch of a panel's composition (no references). */
+export function buildSketchJob(p: Project, chapterId: string, panelId: string): ImageJob {
+  const found = findPanel(p, chapterId, panelId);
+  if (!found) throw new Error(t('lib.panelGen.panelNotFound'));
+  const { ch, pageIndex, panelIndex, panel } = found;
+  if (panel.fill) throw new Error(t('lib.panelGen.fillPanel'));
+  if (!panel.description.trim()) throw new Error(t('lib.panelGen.noDescription'));
+  const aspectRatio = panelAspect(p, ch, pageIndex, panelIndex);
+  return {
+    prompt: panelSketchPrompt(p, panel),
+    references: [],
+    aspectRatio,
+    note: t('lib.panelGen.sketchNote', { page: pageIndex + 1, panel: panelIndex + 1 }),
+    costLabel: t('chapter.inspector.sketchCost'),
+    sketch: sketchSize(aspectRatio),
+  };
+}
+
+/** Stores a fresh layout sketch on its panel (replacing the previous one). */
+export function attachSketch(d: Project, chapterId: string, panelId: string, image: ImageRef): boolean {
+  const f = findPanel(d, chapterId, panelId);
+  if (!f) return false;
+  f.panel.sketch = image;
+  f.panel.sketchStale = false;
+  return true;
 }
 
 export function buildImageJob(p: Project, target: GenerateTarget, refine?: string): ImageJob {

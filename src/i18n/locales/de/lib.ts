@@ -29,6 +29,7 @@ export const lib: Messages['lib'] = {
     noDescription: 'Das Panel hat noch keine Bildbeschreibung.',
     noSelectedImage: 'Kein ausgewähltes Bild zum Nachbessern.',
     panelNote: 'Seite {page}, Panel {panel}',
+    sketchNote: 'Skizze – Seite {page}, Panel {panel}',
     refinedNote: 'Nachgebessert: {instruction}',
   },
 };

@@ -80,6 +80,8 @@ export type GenerateRequest = GenerateTarget & {
   numImages?: number;
   /** Edit the current main/selected image instead of generating from scratch. */
   refineInstruction?: string;
+  /** Panels only: make a cheap rough layout sketch instead of the real image. */
+  sketch?: boolean;
   /** UI locale for image notes and cost labels. */
   locale?: string;
   clientId?: string;

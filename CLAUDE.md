@@ -21,6 +21,7 @@ Public, source-available repo (Byte Kitsune), license PolyForm Noncommercial 1.0
 - `project.story.format`: `webtoon` (chapter = one vertical strip, pages are its sections, per-panel `strip` settings in `src/lib/strip.ts`) or `pages` (layouts in `src/lib/layouts.ts`). Rendering, image aspect ratio, export and LLM rules depend on it.
 - `project.story.palette`: `bw` or `color`. Image prompts (`imageRules()` in `src/lib/prompts.ts`) and the renderer's grayscale filter depend on it.
 - Image models must never render text: speech bubbles, SFX and system windows are drawn by `src/lib/render.ts`.
+- Layout sketches (`Panel.sketch`, `buildSketchJob` in `src/lib/imageJobs.ts`, `runSketchJob` in `server/fal.ts`) run on `settings.sketchModel` with FLUX-style `image_size`. They are shown in the editor only (never exported) and, unless `sketchStale`, sent as layout reference for the real image. Content changes go through `markVisualChange()` (projectOps) so image and sketch get marked outdated.
 - Brand colors live as CSS variables at the top of `src/styles.css`.
 
 ## Claude CLI backend

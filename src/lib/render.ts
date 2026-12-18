@@ -32,7 +32,7 @@ export async function loadPageImages(page: Page): Promise<Map<string, HTMLImageE
   const map = new Map<string, HTMLImageElement | null>();
   await Promise.all(
     page.panels.map(async (pn) => {
-      const img = pn.images.find((i) => i.id === pn.selectedImageId);
+      const img = pn.images.find((i) => i.id === pn.selectedImageId) ?? pn.sketch;
       if (img) map.set(img.id, await imageElement(img));
     }),
   );
@@ -698,7 +698,9 @@ function drawPanels(
     const r = rects[i];
     if (!r) return;
     const imgRef = pn.images.find((im) => im.id === pn.selectedImageId);
-    const el = imgRef ? images.get(imgRef.id) : null;
+    // Without an image the editor shows the layout sketch; exports never do.
+    const sketchRef = !imgRef && opts.editorMarks ? pn.sketch : undefined;
+    const el = imgRef ? images.get(imgRef.id) : sketchRef ? images.get(sketchRef.id) : null;
 
     if (r.inset) {
       // White border that separates the inset from the panel below.
@@ -767,8 +769,9 @@ function drawPanels(
     polyPath(ctx, r.poly);
     ctx.stroke();
 
-    if (opts.editorMarks && pn.imageStale && el) {
-      ctx.fillStyle = '#f59e0b';
+    if (opts.editorMarks && el && (sketchRef || pn.imageStale)) {
+      // Orange corner: outdated image. Blue corner: only a sketch (grey when the sketch is outdated).
+      ctx.fillStyle = sketchRef ? (pn.sketchStale ? '#94a3b8' : '#3b82f6') : '#f59e0b';
       ctx.beginPath();
       ctx.moveTo(r.x + r.w - 46, r.y);
       ctx.lineTo(r.x + r.w, r.y);

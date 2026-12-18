@@ -9,6 +9,7 @@ import { llm, parseJson } from '../../lib/llm';
 import { diffChapter, ripplePrompt, snapshotChapter, STORY_SYSTEM } from '../../lib/prompts';
 import { cleanDialogue, cleanIds, cleanShot, panelFromRaw, type RawPanel } from '../../lib/sanitize';
 import { findPanel } from '../../lib/imageJobs';
+import { markVisualChange } from '../../lib/projectOps';
 
 interface PanelChange extends RawPanel {
   panelId: string;
@@ -102,7 +103,7 @@ export function RippleDrawer({ chapter, chIndex, onClose }: { chapter: Chapter; 
           }
           if (raw.dialogue !== undefined) pn.dialogue = cleanDialogue(d, raw.dialogue);
           if (raw.sfx !== undefined) pn.sfx = String(raw.sfx);
-          if (visual && pn.selectedImageId) pn.imageStale = true;
+          if (visual) markVisualChange(pn);
         } else if (it.type === 'new') {
           const f = findPanel(d, chapter.id, it.data.afterPanelId);
           if (!f) continue;

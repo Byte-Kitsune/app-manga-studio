@@ -1,7 +1,7 @@
 import type { Chapter, Character, Dialogue, ImageRef, Page, Panel, Project, StatusSnapshot, Variant, WorldEntry } from '../types';
 import { DIALOGUE_KINDS, SHOTS, STRIP_ASPECTS } from '../types';
 import type { CharacterLook, WorldLook } from './projectOps';
-import { findSnapshot } from './projectOps';
+import { characterLook, findSnapshot } from './projectOps';
 
 // ---------------------------------------------------------------- Context
 
@@ -375,6 +375,8 @@ export interface PanelRefs {
   characters: { c: Character; look: CharacterLook; refIndex: number | null }[];
   world: { w: WorldEntry; look: WorldLook; refIndex: number | null }[];
   continuityIndex: number | null;
+  /** Reference number of the panel's rough layout sketch, if one is sent. */
+  sketchIndex: number | null;
   style: StyleRefs | null;
   bubbleArea: string | null;
 }
@@ -401,10 +403,29 @@ ${focusRule(p, panel)}
 Scene: ${panel.description}
 ${chars ? `Characters in this panel:\n${chars}` : 'No main characters in this panel.'}
 ${world ? `Setting / objects:\n${world}` : ''}
+${refs.sketchIndex ? `Reference image ${refs.sketchIndex} is a rough pencil layout sketch of this very panel: follow its composition, camera angle, framing and the placement and poses of figures and objects – but none of its drawing style, its lines or its lack of colour, and take faces, outfits and designs only from the other references.` : ''}
 ${refs.continuityIndex ? `Reference image ${refs.continuityIndex} is the previous panel of the same scene: keep environment, lighting and outfits continuous, but use a new composition as described.` : ''}
 ${refs.bubbleArea ? `Keep the ${refs.bubbleArea} of the picture visually calm (simple background, no faces or important details there) so speech bubbles can be placed on top later – but still draw the scene through that area: no empty white band, border or frame inside the image.` : ''}
 ${styleRule(refs.style)}
 ${imageRules(p)}`;
+}
+
+/**
+ * Rough pencil layout sketch for a panel (cheap text-to-image model, no references):
+ * only composition, camera and poses matter, so characters are reduced to a short visual cue.
+ */
+export function panelSketchPrompt(p: Project, panel: Panel): string {
+  const shot = SHOTS.find((s) => s.id === panel.shot)?.en ?? panel.shot;
+  const cue = (text: string) => text.split(/(?<=[.;])\s/)[0].slice(0, 160);
+  const who = panel.characterIds
+    .map((id) => p.characters.find((c) => c.id === id))
+    .filter((c): c is Character => Boolean(c))
+    .map((c) => `${c.name.replace(/[#\d]+/g, '').replace(/[()]/g, '').trim() || 'a person'}: ${cue(characterLook(c, panel.variantIds?.[c.id]).appearance)}`)
+    .join('; ');
+  return `Rough pencil storyboard sketch of one comic panel: loose grey graphite lines on plain white paper, simple shapes, quick gestural figures, no colour, no shading detail, no finished rendering. One single image, no panel borders, no text or letters.
+Camera: ${shot}.
+Scene: ${panel.description}
+${who ? `People: ${who}.` : 'No people unless the scene mentions them.'}`;
 }
 
 /** Webtoon panels: one clear focus; only wide shots show the place in detail. */

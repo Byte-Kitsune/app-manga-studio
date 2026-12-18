@@ -13,6 +13,7 @@ export const chapter: Messages['chapter'] = {
     checkImpactCount: 'Auswirkungen prüfen ({count})',
     summarize: 'Zusammenfassen',
     missingImages: 'Fehlende Bilder (Kapitel)',
+    sketchChapter: 'Layouts skizzieren (Kapitel)',
     exportChapter: 'Kapitel exportieren',
   },
 
@@ -39,6 +40,11 @@ export const chapter: Messages['chapter'] = {
     done: 'Zusammenfassung gespeichert – sie fließt in spätere Kapitel ein.',
   },
 
+  sketches: {
+    allDone: 'Alle Panels ohne Bild haben schon eine aktuelle Skizze.',
+    confirm_one: '{count} Panel-Layout skizzieren (≈ {cost})?',
+    confirm_other: '{count} Panel-Layouts skizzieren (≈ {cost})?',
+  },
   missing: {
     allDone: 'Alle Panels haben bereits aktuelle Bilder.',
     confirm_one: '{count} Panel generieren (1 Variante, ≈ {cost})?',
@@ -75,6 +81,7 @@ export const chapter: Messages['chapter'] = {
     stripHint: 'Webtoon-Format: Jede Seite ist ein Abschnitt eines durchgehenden vertikalen Streifens. Größe, Abstand und Schrägen stellst du pro Panel ein.',
     addPanel: '+ Panel',
     generateMissing: 'Fehlende Bilder generieren',
+    sketchMissing: 'Layouts skizzieren',
     exportPng: 'Als PNG exportieren',
     rewrite: 'Seite mit KI neu schreiben',
     rewriteHint: 'passt sich an vorherige & folgende Seiten an',
@@ -146,6 +153,12 @@ export const chapter: Messages['chapter'] = {
     image: 'Bild',
     continuity: 'Vorheriges Panel als Kontinuitäts-Referenz',
     stale: 'Inhalt wurde nach der Bildgenerierung geändert.',
+    sketch: 'Layout skizzieren',
+    resketch: 'Neue Skizze',
+    sketchJob: 'Panel skizzieren',
+    sketchCost: 'Skizze',
+    sketchHint: 'Grobe Layout-Skizze – das Bild übernimmt ihren Bildaufbau.',
+    sketchStale: 'Inhalt nach der Skizze geändert – sie wird nicht mehr als Layout-Referenz genutzt.',
     generate: 'Generieren',
     regenerate: 'Neu generieren',
     refine: 'Nachbessern',

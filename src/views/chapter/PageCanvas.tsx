@@ -23,7 +23,7 @@ export function PageCanvas({ project, page, dir, format, selectedPanelId, onSele
   const override = useRef(new Map<string, { x: number; y: number }>());
   const drag = useRef<{ dialogueId: string; panelIndex: number; dx: number; dy: number } | null>(null);
 
-  const imageKey = page.panels.map((p) => p.selectedImageId ?? '-').join(',');
+  const imageKey = page.panels.map((p) => p.selectedImageId ?? p.sketch?.id ?? '-').join(',');
 
   useEffect(() => {
     ensureFonts().then(() => setFontsReady(true));

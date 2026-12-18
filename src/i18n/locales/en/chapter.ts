@@ -11,6 +11,7 @@ export const chapter = {
     checkImpactCount: 'Check impact ({count})',
     summarize: 'Summarize',
     missingImages: 'Missing images (chapter)',
+    sketchChapter: 'Sketch layouts (chapter)',
     exportChapter: 'Export chapter',
   },
 
@@ -37,6 +38,11 @@ export const chapter = {
     done: 'Summary saved – it will feed into later chapters.',
   },
 
+  sketches: {
+    allDone: 'All panels without an image already have an up-to-date sketch.',
+    confirm_one: 'Sketch {count} panel layout (≈ {cost})?',
+    confirm_other: 'Sketch {count} panel layouts (≈ {cost})?',
+  },
   missing: {
     allDone: 'All panels already have up-to-date images.',
     confirm_one: 'Generate {count} panel (1 variant, ≈ {cost})?',
@@ -73,6 +79,7 @@ export const chapter = {
     stripHint: 'Webtoon format: each page is a section of one continuous vertical strip. Set size, spacing and slants per panel.',
     addPanel: '+ Panel',
     generateMissing: 'Generate missing images',
+    sketchMissing: 'Sketch layouts',
     exportPng: 'Export as PNG',
     rewrite: 'Rewrite page with AI',
     rewriteHint: 'adapts to the previous & following pages',
@@ -144,6 +151,12 @@ export const chapter = {
     image: 'Image',
     continuity: 'Use previous panel as continuity reference',
     stale: 'Content was changed after the image was generated.',
+    sketch: 'Sketch layout',
+    resketch: 'New sketch',
+    sketchJob: 'Sketch panel',
+    sketchCost: 'Sketch',
+    sketchHint: 'Rough layout sketch – the image follows its composition.',
+    sketchStale: 'Content changed after the sketch – it is no longer used as layout reference.',
     generate: 'Generate',
     regenerate: 'Regenerate',
     refine: 'Refine',

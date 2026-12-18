@@ -74,6 +74,12 @@ export function needsImage(pn: Panel): boolean {
   return !pn.fill;
 }
 
+/** The panel's picture content changed: mark its image and its layout sketch as outdated. */
+export function markVisualChange(pn: Panel) {
+  if (pn.images.length) pn.imageStale = true;
+  if (pn.sketch) pn.sketchStale = true;
+}
+
 // ---------------------------------------------------------------- looks
 
 /** What a character looks like in a given variant (empty variant fields fall back to the base). */

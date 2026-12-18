@@ -6,9 +6,9 @@ import { stripOf } from '../../lib/strip';
 import { t, type MessageKey } from '../../i18n';
 import { dialogueKindLabel, shotLabel } from '../../i18n/labels';
 import { Field, Lightbox, NumSelect, TextArea, TextInput, Thumb } from '../../ui';
-import { estimateImageCost } from '../../lib/cost';
+import { estimateImageCost, estimateSketchCost } from '../../lib/cost';
 import { findPanel } from '../../lib/imageJobs';
-import { variantHasImage } from '../../lib/projectOps';
+import { markVisualChange, variantHasImage } from '../../lib/projectOps';
 import { SystemWindowPreview } from '../shared';
 
 const VISUAL_FIELDS: (keyof Panel)[] = ['description', 'shot', 'characterIds', 'worldIds', 'variantIds'];
@@ -21,7 +21,7 @@ export function usePanelActions(chapterId: string) {
       const f = findPanel(d, chapterId, panelId);
       if (!f) return;
       Object.assign(f.panel, patch);
-      if (f.panel.selectedImageId && VISUAL_FIELDS.some((k) => k in patch)) f.panel.imageStale = true;
+      if (VISUAL_FIELDS.some((k) => k in patch)) markVisualChange(f.panel);
     });
 
   // The server builds the prompt from the latest project, attaches the images and books the cost.
@@ -37,7 +37,13 @@ export function usePanelActions(chapterId: string) {
       return true;
     });
 
-  return { patchPanel, generate, refine };
+  const sketch = (panelId: string) =>
+    run(t('chapter.inspector.sketchJob'), async () => {
+      await generateOnServer({ kind: 'panel', chapterId, panelId, sketch: true });
+      return true;
+    });
+
+  return { patchPanel, generate, refine, sketch };
 }
 
 export function PanelInspector({ chapterId, panel, panelNumber, onMove, onDelete }: {
@@ -48,7 +54,7 @@ export function PanelInspector({ chapterId, panel, panelNumber, onMove, onDelete
   onDelete: () => void;
 }) {
   const { project, settings } = useStore();
-  const { patchPanel, generate, refine } = usePanelActions(chapterId);
+  const { patchPanel, generate, refine, sketch } = usePanelActions(chapterId);
   const [variants, setVariants] = useState(2);
   const [instruction, setInstruction] = useState('');
   const [lightbox, setLightbox] = useState<ImageRef | null>(null);
@@ -121,7 +127,13 @@ export function PanelInspector({ chapterId, panel, panelNumber, onMove, onDelete
       {project.story.format === 'webtoon' && (
         <StripFields
           strip={stripOf(panel)}
-          onChange={(strip, aspectChanged) => set({ strip, ...(aspectChanged && panel.selectedImageId ? { imageStale: true } : {}) })}
+          onChange={(strip, aspectChanged) =>
+            set({
+              strip,
+              ...(aspectChanged && panel.selectedImageId ? { imageStale: true } : {}),
+              ...(aspectChanged && panel.sketch ? { sketchStale: true } : {}),
+            })
+          }
         />
       )}
 
@@ -240,6 +252,23 @@ export function PanelInspector({ chapterId, panel, panelNumber, onMove, onDelete
         <input type="checkbox" checked={panel.useContinuity} onChange={(e) => set({ useContinuity: e.target.checked })} />
         {t('chapter.inspector.continuity')}
       </label>
+      <div className="toolbar">
+        <button onClick={() => sketch(panel.id)}>{panel.sketch ? t('chapter.inspector.resketch') : t('chapter.inspector.sketch')}</button>
+        <span className="cost">≈ ${estimateSketchCost(settings, 1).toFixed(3)}</span>
+      </div>
+      {panel.sketch && (
+        <div className="thumb-grid small">
+          <div className="thumb-wrap">
+            <Thumb img={panel.sketch} onClick={() => setLightbox(panel.sketch!)} />
+            <div className="thumb-actions">
+              <button className="ghost tiny" onClick={() => set({ sketch: undefined, sketchStale: undefined })}>
+                ✕
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+      {panel.sketch && <p className={panel.sketchStale ? 'warn' : 'hint'}>{t(panel.sketchStale ? 'chapter.inspector.sketchStale' : 'chapter.inspector.sketchHint')}</p>}
       {panel.imageStale && <p className="warn">{t('chapter.inspector.stale')}</p>}
       <div className="toolbar">
         <button className="primary" onClick={() => generate(panel.id, variants)}>

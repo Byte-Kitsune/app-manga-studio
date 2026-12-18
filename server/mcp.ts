@@ -14,7 +14,7 @@ import * as z from 'zod';
 import type { Chapter, Character, ImageRef, Page, Panel, Project, Variant, WorldEntry } from '../src/types.ts';
 import { DIALOGUE_KINDS, SHOTS, STRIP_ASPECTS, WORLD_KINDS, newArc, newChapter, newCharacter, newVariant, newWorldEntry, uid } from '../src/types.ts';
 import { cleanDialogue, cleanIds, cleanShot, cleanVariantIds, panelFromRaw, type RawPanel } from '../src/lib/sanitize.ts';
-import { allImages, createsCycle, needsImage, removeArc, removeCharacter, removeStatusSnapshot, removeVariant, removeWorldEntry } from '../src/lib/projectOps.ts';
+import { allImages, createsCycle, markVisualChange, needsImage, removeArc, removeCharacter, removeStatusSnapshot, removeVariant, removeWorldEntry } from '../src/lib/projectOps.ts';
 import { LAYOUTS, layoutsFor } from '../src/lib/layouts.ts';
 import { cleanStrip, stripOf } from '../src/lib/strip.ts';
 import { findPanel } from '../src/lib/imageJobs.ts';
@@ -45,6 +45,9 @@ How to work with it:
   it for pacing and speech bubbles, slantTop/slantBottom, fullWidth). "pages" = printed-style pages with layoutId.
 - Palette (story.palette): "bw" = black and white (colours in descriptions are ignored), "color" = full colour (name
   concrete colours for hair, eyes, outfits and places).
+- Layout sketches: before generating real panel images, generate_panel_sketches makes cheap rough pencil sketches
+  (≈ $0.006 each) to check composition, camera and poses. Fix descriptions until the sketches read right; a sketch that is
+  not outdated is sent as layout reference for the real image.
 - Panels: 1–3 characters each, describe only what is visible. Never put text into image descriptions – dialogue, SFX and
   system windows are rendered by the app. Shots: ${SHOTS.map((s) => s.id).join(', ')}.
 - Image generation costs real money (≈ $0.08 per image at 1K) – generate one image unless asked otherwise.
@@ -113,6 +116,8 @@ function panelView(pn: Panel) {
     selectedImageId: pn.selectedImageId ?? null,
     imageIds: pn.images.map((i) => i.id),
     imageStale: Boolean(pn.imageStale),
+    sketchImageId: pn.sketch?.id ?? null,
+    sketchStale: Boolean(pn.sketchStale),
   };
 }
 
@@ -549,9 +554,10 @@ function createServer(): McpServer {
         ...panelFields,
         description: panelFields.description.optional(),
         useContinuity: z.boolean().optional().describe('Send the previous panel as continuity reference'),
+        removeSketch: z.boolean().optional().describe('Delete the layout sketch of this panel'),
       },
     },
-    async ({ chapterId, panelId, description, shot, characterIds, worldIds, variantIds, dialogue, sfx, strip, fill, useContinuity }) => {
+    async ({ chapterId, panelId, description, shot, characterIds, worldIds, variantIds, dialogue, sfx, strip, fill, useContinuity, removeSketch }) => {
       const { project } = await mutateProject((d) => {
         const f = findPanel(d as Project, chapterId, panelId);
         if (!f) throw new ToolError(`Panel ${panelId} not found in chapter ${chapterId}.`);
@@ -571,11 +577,15 @@ function createServer(): McpServer {
         }
         if (strip !== undefined) {
           const next = cleanStrip({ ...stripOf(pn), ...strip })!;
-          if (next.aspect !== stripOf(pn).aspect && pn.images.length) pn.imageStale = true;
+          if (next.aspect !== stripOf(pn).aspect) markVisualChange(pn);
           pn.strip = next;
         }
         const contentChanged = [description, shot, characterIds, worldIds, variantIds].some((v) => v !== undefined);
-        if (contentChanged && pn.images.length) pn.imageStale = true;
+        if (contentChanged) markVisualChange(pn);
+        if (removeSketch) {
+          delete pn.sketch;
+          delete pn.sketchStale;
+        }
       }, SOURCE);
       return text(panelView(findPanel(project, chapterId, panelId)!.panel));
     },
@@ -646,6 +656,48 @@ function createServer(): McpServer {
     },
     async ({ chapterId, panelId, count: n, refineInstruction, preview: show }) =>
       generate({ kind: 'panel', chapterId, panelId, numImages: n, refineInstruction }, show),
+  );
+
+  server.registerTool(
+    'generate_panel_sketches',
+    {
+      description:
+        'Cheap rough pencil layout sketches (≈ $0.006 each, no character consistency) for panels of a chapter, one page or the given panels – to check composition, camera and poses before generating real images. By default only panels that still need an image and have no up-to-date sketch. A sketch that is not outdated is sent as layout reference when the real image is generated. Inspect sketches with view_image (sketchImageId).',
+      inputSchema: {
+        chapterId: z.string(),
+        pageId: z.string().optional(),
+        panelIds: z.array(z.string()).optional().describe('Sketch exactly these panels (overrides pageId and the default filter)'),
+        redo: z.boolean().optional().describe('Also re-sketch panels that already have an up-to-date sketch or image'),
+      },
+    },
+    async ({ chapterId, pageId, panelIds, redo }) => {
+      const ch = chapterOf(await requireProject(), chapterId);
+      const pages = pageId ? ch.pages.filter((pg) => pg.id === pageId) : ch.pages;
+      const all = pages.flatMap((pg) => pg.panels).filter((pn) => needsImage(pn) && pn.description.trim());
+      const targets = panelIds
+        ? ch.pages.flatMap((pg) => pg.panels).filter((pn) => panelIds.includes(pn.id) && needsImage(pn))
+        : all.filter((pn) => redo || ((!pn.sketch || pn.sketchStale) && (!pn.selectedImageId || pn.imageStale)));
+      const done: { panelId: string; sketchImageId: string }[] = [];
+      const failed: { panelId: string; error: string }[] = [];
+      let cost = 0;
+      // No continuity between sketches, so a few run side by side.
+      for (let i = 0; i < targets.length; i += 4) {
+        await Promise.all(
+          targets.slice(i, i + 4).map(async (pn) => {
+            try {
+              const r = await generateImages({ kind: 'panel', chapterId, panelId: pn.id, sketch: true, locale: 'en' }, SOURCE);
+              done.push({ panelId: pn.id, sketchImageId: r.images[0].id });
+              cost += r.cost;
+            } catch (e) {
+              failed.push({ panelId: pn.id, error: e instanceof Error ? e.message : String(e) });
+            }
+          }),
+        );
+      }
+      const order = new Map(targets.map((pn, k) => [pn.id, k]));
+      done.sort((a, b) => order.get(a.panelId)! - order.get(b.panelId)!);
+      return text({ sketched: done, ...(failed.length ? { failed } : {}), costUsd: Number(cost.toFixed(3)) });
+    },
   );
 
   server.registerTool(

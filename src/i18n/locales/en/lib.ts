@@ -27,6 +27,7 @@ export const lib = {
     noDescription: 'This panel has no image description yet.',
     noSelectedImage: 'No selected image to refine.',
     panelNote: 'Page {page}, panel {panel}',
+    sketchNote: 'Sketch – page {page}, panel {panel}',
     refinedNote: 'Refined: {instruction}',
   },
 };

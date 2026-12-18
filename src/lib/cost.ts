@@ -6,3 +6,8 @@ const RES_MULT: Record<string, number> = { '0.5K': 0.75, '1K': 1, '2K': 1.5 };
 export function estimateImageCost(settings: GenerationSettings, n: number): number {
   return settings.costPerImage * (RES_MULT[settings.resolution] ?? 1) * n;
 }
+
+/** Estimated USD for `n` layout sketches. */
+export function estimateSketchCost(settings: GenerationSettings, n: number): number {
+  return settings.costPerSketch * n;
+}

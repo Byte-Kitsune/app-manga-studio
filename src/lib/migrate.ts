@@ -66,6 +66,10 @@ export function migrateProject(raw: unknown): Project {
     p.story = { ...p.story, palette: p.story.palette ?? 'bw' };
     p.version = 5;
   }
+  if (p.version === 5) {
+    // v6: optional layout sketches on panels (Panel.sketch / sketchStale) – nothing to convert.
+    p.version = 6;
+  }
   p.story.language ||= 'English';
   return p as Project;
 }
