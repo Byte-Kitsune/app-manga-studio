@@ -350,7 +350,7 @@ Keep everything else exactly the same – same character identity in every view 
 export function worldImagePrompt(p: Project, w: WorldEntry, look: WorldLook, baseRef: number | null, style: StyleRefs | null): string {
   const subject =
     w.kind === 'location'
-      ? 'Background / establishing reference illustration of this location, no people'
+      ? 'Background / establishing reference illustration of this location, no people. One single continuous illustration showing one coherent view – no panel grid, no split or side-by-side views, no border or frame'
       : w.kind === 'creature'
         ? 'Creature reference sheet with front and side view on white background'
         : w.kind === 'people'
