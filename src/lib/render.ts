@@ -54,11 +54,12 @@ export async function ensureFonts(): Promise<void> {
 }
 
 /** Solid panel: black, white, or black with a jagged white impact flash across it. */
-function drawFill(ctx: CanvasRenderingContext2D, fill: NonNullable<Page['panels'][number]['fill']>, r: PxRect) {
+function drawFill(ctx: CanvasRenderingContext2D, fill: NonNullable<Page['panels'][number]['fill']>, r: PxRect, colour: boolean) {
   ctx.fillStyle = fill === 'white' ? '#fff' : '#000';
   ctx.fillRect(r.x, r.y, r.w, r.h);
   if (fill === 'structure') {
-    drawStructure(ctx, r);
+    // In colour the structure lines glow pale gold, like Worldsight in the panels.
+    drawStructure(ctx, r, colour ? '#f0cf7a' : '#fff');
     return;
   }
   if (fill !== 'impact') return;
@@ -86,12 +87,12 @@ function drawFill(ctx: CanvasRenderingContext2D, fill: NonNullable<Page['panels'
 }
 
 /** Faint concentric rings and radiating lines on black – the structure behind everything. */
-function drawStructure(ctx: CanvasRenderingContext2D, r: PxRect) {
+function drawStructure(ctx: CanvasRenderingContext2D, r: PxRect, ink: string) {
   const cx = r.x + r.w / 2;
   const cy = r.y + r.h * 0.46;
   const maxR = Math.hypot(r.w, r.h) * 0.6;
   ctx.save();
-  ctx.strokeStyle = '#fff';
+  ctx.strokeStyle = ink;
   ctx.lineWidth = 1.2;
   // Rings: closer together near the centre, fading outwards.
   for (let i = 1; i <= 14; i++) {
@@ -112,7 +113,7 @@ function drawStructure(ctx: CanvasRenderingContext2D, r: PxRect) {
     ctx.stroke();
   }
   // A few small diamonds where rays cross rings.
-  ctx.fillStyle = '#fff';
+  ctx.fillStyle = ink;
   for (const [k, i] of [[0, 5], [6, 7], [12, 4], [21, 8], [27, 6], [33, 9]] as const) {
     const a = (k / 36) * Math.PI * 2;
     const rad = maxR * (i / 14) ** 1.6;
@@ -709,7 +710,7 @@ function drawPanels(
     polyPath(ctx, r.poly);
     ctx.clip();
     if (pn.fill) {
-      drawFill(ctx, pn.fill, r);
+      drawFill(ctx, pn.fill, r, project.story.palette === 'color');
     } else if (el) {
       const s = Math.max(r.w / el.width, r.h / el.height);
       const w = el.width * s;
