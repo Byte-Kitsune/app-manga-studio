@@ -5,7 +5,7 @@
 <h1 align="center">Manga Studio</h1>
 
 <p align="center">
-  Develop your own black-and-white manga with AI – story, characters, world, storyboards and finished pages.<br/>
+  Develop your own manga or webtoon with AI – story, characters, world, storyboards and finished pages.<br/>
   A <strong>Byte Kitsune</strong> project · free for personal, noncommercial use
 </p>
 
@@ -13,7 +13,7 @@
 
 Manga Studio is a local web app for people who have a manga story in their head but can't draw. You keep a story bible, characters and world entries, let an LLM draft chapters as storyboards, generate consistent panels with image models, and export real manga pages – speech bubbles, SFX and layout are rendered by the app itself, so the image models never have to draw text.
 
-- **Black and white only** – ink and screentone, no coloring.
+- **Black and white or colour** – per project: ink and grayscale, or full colour.
 - **Consistency first** – every character gets a character sheet that is sent as a reference with every panel, together with the location/object images, the previous panel and optional style reference images.
 - **Variants** – characters (ages, outfits, forms) and objects (e.g. potion grades) can have variants with their own reference images; a variant is drawn from the base image so the design stays the same, and each panel picks the look it shows.
 - **Status windows** – status snapshots per character (levels, attributes, skills, hidden fields) and a *system window* element that the app draws as a game-UI frame, for LitRPG/isekai stories.

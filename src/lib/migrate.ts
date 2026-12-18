@@ -61,6 +61,11 @@ export function migrateProject(raw: unknown): Project {
     p.story = { ...p.story, format: p.story.format ?? 'pages' };
     p.version = 4;
   }
+  if (p.version === 4) {
+    // v5: colour palette. Everything before was black and white.
+    p.story = { ...p.story, palette: p.story.palette ?? 'bw' };
+    p.version = 5;
+  }
   p.story.language ||= 'English';
   return p as Project;
 }

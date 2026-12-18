@@ -136,6 +136,9 @@ export const PANEL_FILLS: PanelFill[] = ['black', 'white', 'impact', 'structure'
 /** How a chapter is laid out: printed-style pages or one vertical scroll strip (webtoon). */
 export type ComicFormat = 'pages' | 'webtoon';
 
+/** Whether images are drawn in black and white (ink + grayscale) or in full colour. */
+export type ComicPalette = 'bw' | 'color';
+
 /** White space above a panel in the strip: tight, normal, wide (beat), scene change. */
 export type StripGap = 0 | 1 | 2 | 3;
 
@@ -196,6 +199,7 @@ export interface StoryBible {
   styleRefs: ImageRef[];
   arcNotes: string;
   format: ComicFormat;
+  palette: ComicPalette;
 }
 
 export interface CostEntry {
@@ -206,7 +210,7 @@ export interface CostEntry {
 }
 
 export interface Project {
-  version: 4;
+  version: 5;
   story: StoryBible;
   characters: Character[];
   world: WorldEntry[];
@@ -318,7 +322,7 @@ export function uid(): ID {
 
 export function emptyProject(): Project {
   return {
-    version: 4,
+    version: 5,
     story: {
       title: 'My Manga',
       language: 'English',
@@ -329,6 +333,7 @@ export function emptyProject(): Project {
       styleRefs: [],
       arcNotes: '',
       format: 'pages',
+      palette: 'bw',
     },
     characters: [],
     world: [],

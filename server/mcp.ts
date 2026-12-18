@@ -24,8 +24,8 @@ import { getProject, mutateProject, readImageFile, requireProject, sniffImageTyp
 
 const SOURCE = 'mcp';
 
-const INSTRUCTIONS = `Manga Studio holds ONE black-and-white manga project: a story bible (incl. art style and style reference
-images), arcs, characters, world entries (${WORLD_KINDS.map((k) => k.id).join(', ')}; optionally nested via parentId)
+const INSTRUCTIONS = `Manga Studio holds ONE manga/webtoon project: a story bible (incl. art style, colour palette and style
+reference images), arcs, characters, world entries (${WORLD_KINDS.map((k) => k.id).join(', ')}; optionally nested via parentId)
 and chapters (assigned to arcs) made of pages → panels → dialogue.
 
 How to work with it:
@@ -43,6 +43,8 @@ How to work with it:
 - Format (story.format): "webtoon" = each chapter is one vertical scroll strip; its pages are sections of the strip, page
   layouts are ignored and every panel has a "strip" setting (aspect = panel shape and image ratio, gap = white space above
   it for pacing and speech bubbles, slantTop/slantBottom, fullWidth). "pages" = printed-style pages with layoutId.
+- Palette (story.palette): "bw" = black and white (colours in descriptions are ignored), "color" = full colour (name
+  concrete colours for hair, eyes, outfits and places).
 - Panels: 1–3 characters each, describe only what is visible. Never put text into image descriptions – dialogue, SFX and
   system windows are rendered by the app. Shots: ${SHOTS.map((s) => s.id).join(', ')}.
 - Image generation costs real money (≈ $0.08 per image at 1K) – generate one image unless asked otherwise.
@@ -313,9 +315,10 @@ function createServer(): McpServer {
         premise: z.string().optional(),
         genre: z.string().optional(),
         tone: z.string().optional(),
-        artStyle: z.string().optional().describe('Goes into every image prompt (black and white only)'),
+        artStyle: z.string().optional().describe('Goes into every image prompt'),
         arcNotes: z.string().optional().describe('Rough story arc, turning points, ending'),
         format: z.enum(['webtoon', 'pages']).optional().describe('webtoon = vertical scroll strip per chapter, pages = printed-style pages'),
+        palette: z.enum(['bw', 'color']).optional().describe('bw = black and white, color = full colour images'),
       },
     },
     async (args) => {
@@ -618,7 +621,7 @@ function createServer(): McpServer {
     'generate_character_sheet',
     {
       description:
-        'Generate a character sheet (turnaround + expressions, 16:9, black and white) from the character fields – or for one of its variants (variantId; the base sheet is used as reference) – or refine the main sheet with refineInstruction. New sheets become the main sheet only if none exists yet.',
+        'Generate a character sheet (turnaround + expressions, 16:9, in the project palette) from the character fields – or for one of its variants (variantId; the base sheet is used as reference) – or refine the main sheet with refineInstruction. New sheets become the main sheet only if none exists yet.',
       inputSchema: { characterId: z.string(), variantId: z.string().optional(), count, refineInstruction: z.string().optional(), preview },
     },
     async ({ characterId, variantId, count: n, refineInstruction, preview: show }) =>

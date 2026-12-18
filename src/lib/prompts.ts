@@ -272,7 +272,7 @@ export function characterDraftPrompt(p: Project, c: Character, idea: string): st
 TASK: Flesh out the character "${c.name || 'new character'}". Author's idea: ${idea || '(use the existing fields)'}
 Existing details: ${characterBrief(c)}
 Keep everything the author has already set and add to / sharpen the rest.
-"appearance" must be visually unambiguous (face shape, eyes, hairstyle, height, build, distinctive features), since it is used for character sheets. No colors if they would not be visible in a black-and-white manga – describe light/dark/patterns instead.
+"appearance" must be visually unambiguous (face shape, eyes, hairstyle, height, build, distinctive features), since it is used for character sheets. ${p.story.palette === 'color' ? 'Name concrete colours (hair, eyes, skin, outfit) – the comic is in full colour.' : 'No colors if they would not be visible in a black-and-white manga – describe light/dark/patterns instead.'}
 
 ${languageRule(p)}
 
@@ -284,7 +284,7 @@ export function worldDraftPrompt(p: Project, w: WorldEntry, idea: string): strin
 
 TASK: Flesh out this world entry: ${worldBrief(w, p.world)}
 Author's idea: ${idea || '(use the existing fields)'}
-Keep what is already set. "visual" describes how it looks in a black-and-white manga.
+Keep what is already set. "visual" describes how it looks in ${comicKind(p)}.
 
 ${languageRule(p)}
 
@@ -295,12 +295,21 @@ Response format: { "name": "", "description": "", "visual": "" }`;
 
 /** What kind of comic the images are for – webtoons must not drift into a Japanese manga look. */
 function comicKind(p: Project): string {
-  // Avoid the word "Korean": it makes the image model paint Hangul sound effects into action scenes.
+  // Avoid naming a country ("Korean", "Chinese"): it makes the image model paint sound effects in that script.
+  if (p.story.palette === 'color') return p.story.format === 'webtoon' ? 'a full-colour webtoon (digital vertical-scroll comic)' : 'a full-colour manga';
   return p.story.format === 'webtoon' ? 'a black-and-white webtoon (digital vertical-scroll comic, manhwa art style)' : 'a black-and-white manga';
 }
 
-const BW_RULES =
-  'Strictly black-and-white artwork (ink lines and grayscale). No color at all – objects described with a colour (e.g. a red button) are still drawn in black, white and grey. No text of any kind: no letters, digits, names, titles, labels, notes, captions, speech bubbles, watermark or signature, and no sound-effect lettering or onomatopoeia in any script (Latin, Korean, Japanese or Chinese) – sound effects are added later. The image must not contain a single written character anywhere. Signs, screens, clock faces, displays, packaging and documents are blank or show only abstract marks.';
+const BW_RULE =
+  'Strictly black-and-white artwork (ink lines and grayscale). No color at all – objects described with a colour (e.g. a red button) are still drawn in black, white and grey.';
+const COLOR_RULE = 'Full-colour artwork; use the colours given in the descriptions.';
+const NO_TEXT_RULE =
+  'No text of any kind: no letters, digits, names, titles, labels, notes, captions, speech bubbles, watermark or signature, and no sound-effect lettering or onomatopoeia in any script (Latin, Korean, Japanese or Chinese) – sound effects are added later. The image must not contain a single written character anywhere. Signs, screens, clock faces, displays, packaging and documents are blank or show only abstract marks.';
+
+/** Colour and no-text rules that end every image prompt. */
+function imageRules(p: Project): string {
+  return `${p.story.palette === 'color' ? COLOR_RULE : BW_RULE} ${NO_TEXT_RULE}`;
+}
 
 /** Reference image numbers (1-based) of the style references, if any. */
 export interface StyleRefs {
@@ -327,15 +336,15 @@ export function characterSheetPrompt(p: Project, c: Character, look: CharacterLo
 Art style: ${p.story.artStyle}.
 Character: ${c.name}. ${variant}
 Appearance: ${look.appearance}. Outfit: ${look.outfit}. Personality (show it in the expressions): ${c.personality}.
-Layout: a full-body turnaround with front view, three-quarter view, side profile and back view standing side by side, plus a row of exactly four head close-ups with different expressions (neutral, happy, angry, surprised). Plain white background. Identical proportions, face and outfit in every view.
+Layout: a full-body turnaround with front view, three-quarter view, side profile and back view standing side by side, plus a row of exactly four head close-ups with different expressions (neutral, happy, angry, surprised). Plain white background with no scenery and neutral, even light (scene colour moods from the art style do not apply to the sheet). Each view appears exactly once. Identical proportions, face and outfit in every view.
 The sheet contains drawings only – do not write the character's name or any description, notes or labels on it.
 ${styleRule(style)}
-${BW_RULES}`;
+${imageRules(p)}`;
 }
 
-export function sheetRefinePrompt(instruction: string): string {
+export function sheetRefinePrompt(p: Project, instruction: string): string {
   return `Edit this character reference sheet (image 1): ${instruction}.
-Keep everything else exactly the same – same character identity in every view and every head close-up, same layout, same art style. ${BW_RULES}`;
+Keep everything else exactly the same – same character identity in every view and every head close-up, same layout, same art style. ${imageRules(p)}`;
 }
 
 export function worldImagePrompt(p: Project, w: WorldEntry, look: WorldLook, baseRef: number | null, style: StyleRefs | null): string {
@@ -359,7 +368,7 @@ Description of this version: ${look.visual}.`
 Art style: ${p.story.artStyle}.
 ${w.name}: ${w.description}. ${variant}
 ${styleRule(style)}
-${BW_RULES}`;
+${imageRules(p)}`;
 }
 
 export interface PanelRefs {
@@ -395,7 +404,7 @@ ${world ? `Setting / objects:\n${world}` : ''}
 ${refs.continuityIndex ? `Reference image ${refs.continuityIndex} is the previous panel of the same scene: keep environment, lighting and outfits continuous, but use a new composition as described.` : ''}
 ${refs.bubbleArea ? `Keep the ${refs.bubbleArea} of the picture visually calm (simple background, no faces or important details there) so speech bubbles can be placed on top later – but still draw the scene through that area: no empty white band, border or frame inside the image.` : ''}
 ${styleRule(refs.style)}
-${BW_RULES}`;
+${imageRules(p)}`;
 }
 
 /** Webtoon panels: one clear focus; only wide shots show the place in detail. */
@@ -409,7 +418,7 @@ function focusRule(p: Project, panel: Panel): string {
 /** Shots that show the surroundings; only these get the location reference image. */
 export const WIDE_SHOTS = ['establishing', 'full', 'high-angle'];
 
-export function panelRefinePrompt(instruction: string, refs: PanelRefs): string {
+export function panelRefinePrompt(p: Project, instruction: string, refs: PanelRefs): string {
   const chars = refs.characters
     .filter((x) => x.refIndex)
     .map(({ look, refIndex }) => `${look.name} must match reference image ${refIndex}`)
@@ -417,7 +426,7 @@ export function panelRefinePrompt(instruction: string, refs: PanelRefs): string 
   return `Edit image 1 (a comic panel): ${instruction}.
 Keep the composition, art style and everything not mentioned unchanged. ${chars ? `${chars}.` : ''}
 ${styleRule(refs.style)}
-${BW_RULES}`;
+${imageRules(p)}`;
 }
 
 // ---------------------------------------------------------------- Diff for the impact check

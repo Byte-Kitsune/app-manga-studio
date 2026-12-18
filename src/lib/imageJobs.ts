@@ -136,7 +136,7 @@ function panelJob(p: Project, chapterId: string, panelId: string, refine?: strin
     if (!current) throw new Error(t('lib.panelGen.noSelectedImage'));
     const { refs, info } = collectRefs(p, panel, 1, null, false);
     return {
-      prompt: panelRefinePrompt(refine, info),
+      prompt: panelRefinePrompt(p, refine, info),
       references: [current, ...refs],
       aspectRatio,
       note: t('lib.panelGen.refinedNote', { instruction: refine }),
@@ -171,7 +171,7 @@ function characterJob(p: Project, characterId: string, variantId?: string, refin
     // No style references: the sheet itself sets the style, and another sheet in the same layout
     // tempts the model to copy its heads.
     return {
-      prompt: sheetRefinePrompt(refine),
+      prompt: sheetRefinePrompt(p, refine),
       references: [canonical],
       aspectRatio: '16:9',
       note: t('characters.notes.refined', { instruction: refine }),

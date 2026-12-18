@@ -714,7 +714,7 @@ function drawPanels(
       const s = Math.max(r.w / el.width, r.h / el.height);
       const w = el.width * s;
       const h = el.height * s;
-      ctx.filter = 'grayscale(1)';
+      if (project.story.palette !== 'color') ctx.filter = 'grayscale(1)';
       ctx.drawImage(el, r.x + (r.w - w) / 2, r.y + (r.h - h) / 2, w, h);
       ctx.filter = 'none';
     } else if (opts.editorMarks) {
