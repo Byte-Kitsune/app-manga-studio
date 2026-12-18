@@ -394,7 +394,7 @@ export function panelPrompt(p: Project, panel: Panel, refs: PanelRefs): string {
       return `- ${look.name}${where}${refIndex ? ` (see reference image ${refIndex}, keep its design exactly)` : ''}: ${look.visual}`;
     })
     .join('\n');
-  return `A single panel of ${comicKind(p)} (exactly one image, no panel grid, no borders).
+  return `A single panel of ${comicKind(p)}: exactly one continuous image with one camera view – no panel grid, no split screen, no side-by-side or triptych sections, no vertical dividing lines, no inset frames, no borders.
 Art style: ${p.story.artStyle}.
 Camera: ${shot}.
 ${focusRule(p, panel)}
