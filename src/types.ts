@@ -134,6 +134,8 @@ export interface Panel {
   sketch?: ImageRef;
   /** Content changed after the sketch was made. */
   sketchStale?: boolean;
+  /** Where each speaking character is in the picture (0..1 of the panel); bubble tails point there. */
+  speakerPos?: Record<ID, { x: number; y: number }>;
 }
 
 /** black / white = plain colour, impact = black with a jagged white flash, structure = black with faint geometric lines (the Worldsight motif). */
@@ -217,7 +219,7 @@ export interface CostEntry {
 }
 
 export interface Project {
-  version: 6;
+  version: 7;
   story: StoryBible;
   characters: Character[];
   world: WorldEntry[];
@@ -334,7 +336,7 @@ export function uid(): ID {
 
 export function emptyProject(): Project {
   return {
-    version: 6,
+    version: 7,
     story: {
       title: 'My Manga',
       language: 'English',

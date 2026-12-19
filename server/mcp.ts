@@ -116,6 +116,7 @@ function panelView(pn: Panel) {
     selectedImageId: pn.selectedImageId ?? null,
     imageIds: pn.images.map((i) => i.id),
     imageStale: Boolean(pn.imageStale),
+    ...(pn.speakerPos ? { speakerPos: pn.speakerPos } : {}),
     sketchImageId: pn.sketch?.id ?? null,
     sketchStale: Boolean(pn.sketchStale),
   };
@@ -555,9 +556,13 @@ function createServer(): McpServer {
         description: panelFields.description.optional(),
         useContinuity: z.boolean().optional().describe('Send the previous panel as continuity reference'),
         removeSketch: z.boolean().optional().describe('Delete the layout sketch of this panel'),
+        speakerPos: z
+          .record(z.string(), z.object({ x: z.number().min(0).max(1), y: z.number().min(0).max(1) }))
+          .optional()
+          .describe('Character ID → where that speaker is in the picture (0..1 of the panel, x from left, y from top); bubble tails point there. Replaces all markers of the panel.'),
       },
     },
-    async ({ chapterId, panelId, description, shot, characterIds, worldIds, variantIds, dialogue, sfx, strip, fill, useContinuity, removeSketch }) => {
+    async ({ chapterId, panelId, description, shot, characterIds, worldIds, variantIds, dialogue, sfx, strip, fill, useContinuity, removeSketch, speakerPos }) => {
       const { project } = await mutateProject((d) => {
         const f = findPanel(d as Project, chapterId, panelId);
         if (!f) throw new ToolError(`Panel ${panelId} not found in chapter ${chapterId}.`);
@@ -589,6 +594,7 @@ function createServer(): McpServer {
         }
         const contentChanged = [description, shot, characterIds, worldIds, variantIds].some((v) => v !== undefined);
         if (contentChanged) markVisualChange(pn);
+        if (speakerPos !== undefined) pn.speakerPos = speakerPos;
         if (removeSketch) {
           delete pn.sketch;
           delete pn.sketchStale;

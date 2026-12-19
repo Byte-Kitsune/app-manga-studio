@@ -13,15 +13,19 @@ interface Props {
   selectedPanelId?: string;
   onSelectPanel: (id: string | undefined) => void;
   onMoveBubble: (panelId: string, dialogueId: string, pos: { x: number; y: number }) => void;
+  /** A speaker marker was dragged: where the character is in the panel (0..1). */
+  onMoveMarker: (panelId: string, characterId: string, pos: { x: number; y: number }) => void;
 }
 
-export function PageCanvas({ project, page, dir, format, selectedPanelId, onSelectPanel, onMoveBubble }: Props) {
+export function PageCanvas({ project, page, dir, format, selectedPanelId, onSelectPanel, onMoveBubble, onMoveMarker }: Props) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [images, setImages] = useState<Map<string, HTMLImageElement | null>>(new Map());
   const [fontsReady, setFontsReady] = useState(false);
   const hits = useRef<RenderResult | null>(null);
   const override = useRef(new Map<string, { x: number; y: number }>());
   const drag = useRef<{ dialogueId: string; panelIndex: number; dx: number; dy: number } | null>(null);
+  const markerDrag = useRef<{ key: string; characterId: string; panelIndex: number } | null>(null);
+  const overrideMarkers = useRef(new Map<string, { x: number; y: number }>());
 
   const imageKey = page.panels.map((p) => p.selectedImageId ?? p.sketch?.id ?? '-').join(',');
 
@@ -44,7 +48,7 @@ export function PageCanvas({ project, page, dir, format, selectedPanelId, onSele
   const draw = () => {
     const ctx = canvasRef.current?.getContext('2d');
     if (!ctx) return;
-    const opts = { editorMarks: true, selectedPanelId, overridePos: override.current };
+    const opts = { editorMarks: true, selectedPanelId, overridePos: override.current, overrideMarkers: overrideMarkers.current };
     hits.current = strip ? renderStrip(ctx, project, page, images, opts) : renderPage(ctx, project, page, images, { ...opts, dir });
   };
 
@@ -59,6 +63,14 @@ export function PageCanvas({ project, page, dir, format, selectedPanelId, onSele
     const h = hits.current;
     if (!h) return;
     const { x, y } = toPage(e);
+    // Speaker markers sit on top of everything on the selected panel, so they win over bubbles.
+    for (const m of h.markers) {
+      if (Math.hypot(x - m.x, y - m.y) <= m.r) {
+        markerDrag.current = { key: `${page.panels[m.panelIndex].id}:${m.characterId}`, characterId: m.characterId, panelIndex: m.panelIndex };
+        canvasRef.current!.setPointerCapture(e.pointerId);
+        return;
+      }
+    }
     for (let i = h.bubbles.length - 1; i >= 0; i--) {
       const b = h.bubbles[i];
       const inside =
@@ -75,8 +87,17 @@ export function PageCanvas({ project, page, dir, format, selectedPanelId, onSele
   };
 
   const onMove = (e: React.PointerEvent) => {
-    const d = drag.current;
     const h = hits.current;
+    const md = markerDrag.current;
+    if (md && h) {
+      const { x, y } = toPage(e);
+      const r = h.panels[md.panelIndex];
+      const clamp = (v: number) => Math.min(Math.max(v, 0), 1);
+      overrideMarkers.current.set(md.key, { x: clamp((x - r.x) / r.w), y: clamp((y - r.y) / r.h) });
+      draw();
+      return;
+    }
+    const d = drag.current;
     if (!d || !h) return;
     const { x, y } = toPage(e);
     const r = h.panels[d.panelIndex];
@@ -85,6 +106,14 @@ export function PageCanvas({ project, page, dir, format, selectedPanelId, onSele
   };
 
   const onUp = () => {
+    const md = markerDrag.current;
+    if (md) {
+      const pos = overrideMarkers.current.get(md.key);
+      markerDrag.current = null;
+      if (pos) onMoveMarker(page.panels[md.panelIndex].id, md.characterId, { x: round(pos.x), y: round(pos.y) });
+      overrideMarkers.current.delete(md.key);
+      return;
+    }
     const d = drag.current;
     if (!d) return;
     const pos = override.current.get(d.dialogueId);

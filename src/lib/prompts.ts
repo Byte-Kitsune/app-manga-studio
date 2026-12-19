@@ -394,7 +394,7 @@ export function panelPrompt(p: Project, panel: Panel, refs: PanelRefs): string {
       return `- ${look.name}${where}${refIndex ? ` (see reference image ${refIndex}, keep its design exactly)` : ''}: ${look.visual}`;
     })
     .join('\n');
-  return `A single panel of ${comicKind(p)}: exactly one continuous image with one camera view – no panel grid, no split screen, no side-by-side or triptych sections, no vertical dividing lines, no inset frames, no borders. The composition uses the full width and height of the requested format edge to edge – never a narrower picture with blurred or mirrored side bars (no pillarbox or letterbox).
+  return `A single panel of ${comicKind(p)}: exactly one continuous image with one camera view – no panel grid, no split screen, no side-by-side or triptych sections, no vertical dividing lines, no inset frames, no borders. The scene spreads naturally across the full width and height of the requested format.
 Art style: ${p.story.artStyle}.
 Camera: ${shot}.
 ${focusRule(p, panel)}
@@ -430,7 +430,7 @@ function focusRule(p: Project, panel: Panel): string {
   if (p.story.format !== 'webtoon') return '';
   return WIDE_SHOTS.includes(panel.shot)
     ? 'Composition: one clear focal point. The place may be shown, but simplified like an anime background painting: a few large, clear shapes, no clutter and no small props or textures, in the lighting and mood of the place.'
-    : 'Composition: one clear focal subject fills the frame, drawn like a panel of an action webtoon. The background is NOT a detailed room or landscape: only a soft colour gradient with blurred light, or at most two or three large out-of-focus shapes that hint at the place (e.g. the glow of a fire, the bright rectangle of a window). No furniture details, no shelves, pots, hanging herbs, beams, wall or floor textures unless the scene description makes them the subject – if the description lists set dressing around the figures, reduce it to one or two blurred hints. The blur is a smooth, even depth of field across the whole background, never hard-edged blurred blocks, strips or frames. Keep the lighting, colour mood and darkness of the place.';
+    : 'Composition: one clear focal subject fills the frame, drawn like a panel of an action webtoon. The background is a simple, softly painted suggestion of the place – a warm or cool colour gradient and two or three large, soft shapes of light and colour (e.g. the glow of a fire, the bright shape of a window) – one continuous background behind the subject across the entire picture. Little detail: furniture, props and textures only when the scene description makes them the subject; set dressing listed in the description becomes one or two soft hints. Keep the lighting, colour mood and darkness of the place.';
 }
 
 /** Shots that show the surroundings; only these get the location reference image. */

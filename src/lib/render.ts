@@ -16,9 +16,19 @@ export interface BubbleHit {
   shape: 'ellipse' | 'rect';
 }
 
+/** A speaker marker in the editor (pixel position, for dragging). */
+export interface MarkerHit {
+  panelIndex: number;
+  characterId: string;
+  x: number;
+  y: number;
+  r: number;
+}
+
 export interface RenderResult {
   panels: PxPanel[];
   bubbles: BubbleHit[];
+  markers: MarkerHit[];
 }
 
 export interface RenderOptions {
@@ -26,6 +36,23 @@ export interface RenderOptions {
   editorMarks: boolean;
   selectedPanelId?: string;
   overridePos?: Map<string, { x: number; y: number }>;
+  /** Speaker marker positions while dragging, keyed `panelId:characterId`. */
+  overrideMarkers?: Map<string, { x: number; y: number }>;
+}
+
+/** Dialogue kinds whose bubble points at its speaker. */
+const POINTING: Dialogue['kind'][] = ['speech', 'shout', 'thought'];
+
+/** Speakers with a pointing bubble in this panel, in order of appearance. */
+function panelSpeakers(pn: Page['panels'][number]): string[] {
+  const ids: string[] = [];
+  for (const d of pn.dialogue) if (d.speakerId && POINTING.includes(d.kind) && !ids.includes(d.speakerId)) ids.push(d.speakerId);
+  return ids;
+}
+
+/** Placeholder marker spot for a speaker without a stored position (editor only). */
+function ghostSpot(index: number, count: number): { x: number; y: number } {
+  return { x: (index + 1) / (count + 1), y: 0.45 };
 }
 
 export async function loadPageImages(page: Page): Promise<Map<string, HTMLImageElement | null>> {
@@ -173,6 +200,7 @@ function drawBubble(
   cy: number,
   rect: PxRect,
   clamp: boolean,
+  target: { x: number; y: number } | null = null,
 ): { cx: number; cy: number; rx: number; ry: number } {
   const shout = d.kind === 'shout';
   const broadcast = d.kind === 'broadcast';
@@ -256,7 +284,23 @@ function drawBubble(
       body.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2);
     }
     let tail: Path2D | null = null;
-    if (d.kind === 'speech' || d.kind === 'shout') {
+    // Direction towards the speaker marker: tail and thought circles leave the bubble on that side.
+    const aim = target && Math.hypot(target.x - cx, target.y - cy) > 1 ? Math.atan2(target.y - cy, target.x - cx) : null;
+    if ((d.kind === 'speech' || d.kind === 'shout') && aim !== null) {
+      const f = shout ? 1.05 : 0.9;
+      const ex = cx + Math.cos(aim) * rx * f;
+      const ey = cy + Math.sin(aim) * ry * f;
+      const dist = Math.hypot(target!.x - ex, target!.y - ey);
+      const len = Math.max(22, Math.min(dist - 16, 110));
+      const w = Math.min(rx, ry) * 0.32;
+      const px = Math.cos(aim + Math.PI / 2) * w;
+      const py = Math.sin(aim + Math.PI / 2) * w;
+      tail = new Path2D();
+      tail.moveTo(ex + px, ey + py);
+      tail.lineTo(ex + Math.cos(aim) * len, ey + Math.sin(aim) * len);
+      tail.lineTo(ex - px, ey - py);
+      tail.closePath();
+    } else if (d.kind === 'speech' || d.kind === 'shout') {
       const tx = cx + (rect.x + rect.w / 2 - cx) * 0.25;
       const ty = cy + ry * (shout ? 1.18 : 1) + 40;
       tail = new Path2D();
@@ -275,15 +319,22 @@ function drawBubble(
     if (tail) ctx.fill(tail);
     ctx.fill(body);
     if (d.kind === 'thought') {
-      // Like the speech tail, the little circles lead towards the middle of the panel (where the thinker usually is).
+      // The little circles lead towards the thinker's marker, or else towards the middle of the panel.
       const side = rect.x + rect.w / 2 >= cx ? 1 : -1;
+      const steps: [number, number, number][] =
+        aim !== null
+          ? [
+              [cx + Math.cos(aim) * (rx + 16), cy + Math.sin(aim) * (ry + 16), 9],
+              [cx + Math.cos(aim) * (rx + 38), cy + Math.sin(aim) * (ry + 38), 6],
+            ]
+          : [
+              [cx + rx * 0.3 * side, cy + ry * 1.25, 9],
+              [cx + rx * 0.45 * side, cy + ry * 1.55, 6],
+            ];
       ctx.lineWidth = 3;
-      for (const [ox, oy, r] of [
-        [0.3, 1.25, 9],
-        [0.45, 1.55, 6],
-      ] as const) {
+      for (const [ox, oy, r] of steps) {
         ctx.beginPath();
-        ctx.arc(cx + rx * ox * side, cy + ry * oy, r, 0, Math.PI * 2);
+        ctx.arc(ox, oy, r, 0, Math.PI * 2);
         ctx.fill();
         ctx.stroke();
       }
@@ -786,23 +837,65 @@ function drawPanels(
   });
 
   // Bubbles last, so they may extend past panel borders
+  const markers: MarkerHit[] = [];
+  const markerOf = (pn: Page['panels'][number], cid: string) => opts.overrideMarkers?.get(`${pn.id}:${cid}`) ?? pn.speakerPos?.[cid];
   page.panels.forEach((pn, i) => {
     const r = rects[i];
     if (!r) return;
     const area = geo.bubbleAreas[i] ?? r;
     const gap = geo.gaps[i] ?? 0;
+    const perSpeaker = new Map<string, number>();
     pn.dialogue.forEach((d, k) => {
       const isSystem = d.kind === 'system';
       if (!d.text.trim() && !(isSystem && d.system?.status)) return;
+      const mark = d.speakerId && POINTING.includes(d.kind) ? markerOf(pn, d.speakerId) : undefined;
       const manual = opts.overridePos?.get(d.id) ?? d.pos;
       let pos = manual ?? defaultPos(k, opts.dir, d.kind, project.story.format === 'webtoon');
+      if (!manual && mark) {
+        // Next to the speaker: above them, or below when they are near the top; a second line of the same speaker stacks further away.
+        const n = perSpeaker.get(d.speakerId!) ?? 0;
+        const up = mark.y > 0.4;
+        pos = { x: Math.min(Math.max(mark.x, 0.2), 0.8), y: up ? mark.y - 0.32 - n * 0.2 : mark.y + 0.32 + n * 0.2 };
+      }
+      if (d.speakerId) perSpeaker.set(d.speakerId, (perSpeaker.get(d.speakerId) ?? 0) + 1);
       // Webtoon: the first bubble sits in the white space above the panel.
-      if (!manual && k === 0 && !isSystem && gap >= GAP_FOR_BUBBLES) pos = { x: 0.5, y: -(gap * 0.45) / r.h };
+      if (!manual && !mark && k === 0 && !isSystem && gap >= GAP_FOR_BUBBLES) pos = { x: 0.5, y: -(gap * 0.45) / r.h };
       const x = r.x + pos.x * r.w;
       const y = r.y + pos.y * r.h;
-      const { cx, cy, rx, ry } = isSystem ? drawSystemWindow(ctx, project, d, x, y, area, !manual) : drawBubble(ctx, d, x, y, area, !manual);
+      const target = mark ? { x: r.x + mark.x * r.w, y: r.y + mark.y * r.h } : null;
+      const { cx, cy, rx, ry } = isSystem ? drawSystemWindow(ctx, project, d, x, y, area, !manual) : drawBubble(ctx, d, x, y, area, !manual, target);
       bubbles.push({ panelIndex: i, dialogueId: d.id, cx, cy, rx, ry, shape: isSystem ? 'rect' : 'ellipse' });
     });
+    // Speaker markers: only in the editor and only on the selected panel. Dashed = not placed yet.
+    if (opts.editorMarks && pn.id === opts.selectedPanelId) {
+      const speakers = panelSpeakers(pn);
+      speakers.forEach((cid, n) => {
+        const stored = markerOf(pn, cid);
+        const m = stored ?? ghostSpot(n, speakers.length);
+        const mx = r.x + m.x * r.w;
+        const my = r.y + m.y * r.h;
+        const name = project.characters.find((c) => c.id === cid)?.name.replace(/^#\d+\s*/, '').replace(/[()]/g, '').trim() || '?';
+        const colour = ['#22D3EE', '#F472B6', '#FACC15', '#4ADE80'][n % 4];
+        ctx.save();
+        ctx.globalAlpha = stored ? 1 : 0.75;
+        ctx.setLineDash(stored ? [] : [5, 4]);
+        ctx.lineWidth = 4;
+        ctx.strokeStyle = '#0B0B0F';
+        ctx.fillStyle = colour;
+        ctx.beginPath();
+        ctx.arc(mx, my, 17, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.fillStyle = '#0B0B0F';
+        ctx.font = '700 18px "Space Grotesk", sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(name[0].toUpperCase(), mx, my + 1);
+        ctx.restore();
+        markers.push({ panelIndex: i, characterId: cid, x: mx, y: my, r: 20 });
+      });
+    }
   });
 
   if (opts.editorMarks && opts.selectedPanelId) {
@@ -822,7 +915,7 @@ function drawPanels(
     }
   }
   ctx.restore();
-  return { panels: rects, bubbles };
+  return { panels: rects, bubbles, markers };
 }
 
 export async function renderPageBlob(project: Project, page: Page, dir: 'rtl' | 'ltr'): Promise<Blob> {

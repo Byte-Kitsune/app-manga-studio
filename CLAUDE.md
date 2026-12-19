@@ -22,6 +22,7 @@ Public, source-available repo (Byte Kitsune), license PolyForm Noncommercial 1.0
 - `project.story.palette`: `bw` or `color`. Image prompts (`imageRules()` in `src/lib/prompts.ts`) and the renderer's grayscale filter depend on it.
 - Image models must never render text: speech bubbles, SFX and system windows are drawn by `src/lib/render.ts`.
 - Layout sketches (`Panel.sketch`, `buildSketchJob` in `src/lib/imageJobs.ts`, `runSketchJob` in `server/fal.ts`) run on `settings.sketchModel` with FLUX-style `image_size`. They are shown in the editor only (never exported) and are **never** sent to the image model – as a reference they pulled the art towards their own detailed storybook style. Content changes go through `markVisualChange()` (projectOps) so image and sketch get marked outdated.
+- Speaker markers (`Panel.speakerPos`, character ID → 0..1 position in the panel) are dragged in the editor (`PageCanvas`, only on the selected panel) and never exported. `drawBubble` aims speech tails and thought circles at the marker and auto-placed bubbles sit next to it.
 - Brand colors live as CSS variables at the top of `src/styles.css`.
 
 ## Claude CLI backend

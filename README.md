@@ -14,6 +14,7 @@
 Manga Studio is a local web app for people who have a manga story in their head but can't draw. You keep a story bible, characters and world entries, let an LLM draft chapters as storyboards, generate consistent panels with image models, and export real manga pages – speech bubbles, SFX and layout are rendered by the app itself, so the image models never have to draw text.
 
 - **Black and white or colour** – per project: ink and grayscale, or full colour.
+- **Speaker markers** – drag a marker onto each speaking character; bubble tails and thought circles point at them, in any direction.
 - **Layout sketches** – rough pencil sketches of panels on a cheap model (FLUX.2 [klein] 9B, ≈ $0.006 each) to check composition before paying for real images. They are for planning only and never sent to the image model.
 - **Consistency first** – every character gets a character sheet that is sent as a reference with every panel, together with the location/object images, the previous panel and optional style reference images.
 - **Variants** – characters (ages, outfits, forms) and objects (e.g. potion grades) can have variants with their own reference images; a variant is drawn from the base image so the design stays the same, and each panel picks the look it shows.

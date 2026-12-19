@@ -13,6 +13,7 @@ export function removeCharacter(p: Project, id: ID) {
   forEachPanel(p, (pn) => {
     pn.characterIds = pn.characterIds.filter((x) => x !== id);
     delete pn.variantIds[id];
+    if (pn.speakerPos) delete pn.speakerPos[id];
     pn.dialogue.forEach((d) => {
       if (d.speakerId === id) d.speakerId = null;
       if (d.system?.status?.characterId === id) delete d.system.status;

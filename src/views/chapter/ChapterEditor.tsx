@@ -371,6 +371,14 @@ function ChapterWorkspace({ chapter, chIndex }: { chapter: Chapter; chIndex: num
                   if (dl) dl.pos = pos;
                 })
               }
+              onMoveMarker={(pid, cid, pos) =>
+                update((d) => {
+                  const f = findPanel(d, chapter.id, pid);
+                  if (!f) return;
+                  // Auto-placed bubbles follow the marker; tails of all bubbles of this speaker point at it.
+                  f.panel.speakerPos = { ...f.panel.speakerPos, [cid]: pos };
+                })
+              }
             />
           ) : (
             <Empty>{t('chapter.noPages')}</Empty>

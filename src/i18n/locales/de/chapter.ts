@@ -137,7 +137,7 @@ export const chapter: Messages['chapter'] = {
     narrator: '– Erzähler –',
     resetPosition: 'Position zurücksetzen',
     addBubble: '+ Sprechblase',
-    dragHint: 'Blasen lassen sich in der Seitenansicht mit der Maus verschieben.',
+    dragHint: 'Blasen lassen sich in der Seitenansicht mit der Maus verschieben. Die farbigen Kreise sind die Sprecher: auf die Person ziehen, dann zeigen die Blasen auf sie.',
     sfx: 'Soundeffekt (SFX)',
     sfxPlaceholder: 'WUSCH, DOKUN…',
     fill: {

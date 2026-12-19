@@ -70,6 +70,10 @@ export function migrateProject(raw: unknown): Project {
     // v6: optional layout sketches on panels (Panel.sketch / sketchStale) – nothing to convert.
     p.version = 6;
   }
+  if (p.version === 6) {
+    // v7: optional speaker markers on panels (Panel.speakerPos) – nothing to convert.
+    p.version = 7;
+  }
   p.story.language ||= 'English';
   return p as Project;
 }
