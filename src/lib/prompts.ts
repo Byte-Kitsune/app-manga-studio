@@ -139,7 +139,7 @@ const PANEL_SCHEMA = `{
 const PANEL_RULES = `Rules:
 - LAYOUT_RULE
 - At most 3 main characters per panel, preferably 1–2.
-- At most 3 speech bubbles per panel, short sentences.
+- Usually 1–2 bubbles per panel (thoughts, speech, narration all count), never more than 3; short sentences. Cut lines the picture already says – what remains must still make sense.
 - Pick the matching look/variant of characters and objects (age, outfit, grade) via "variantIds".
 - "broadcast" dialogue is a voice from a loudspeaker, radio or TV (speakerId null) – good for announcements, slogans and background noise of the world.
 - "system" dialogue is a game-UI window (status, new skill, quest) drawn by the app – use it sparingly, only at key moments; its text may have several short lines separated by newlines.

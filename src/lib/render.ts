@@ -273,13 +273,15 @@ function drawBubble(
     if (tail) ctx.fill(tail);
     ctx.fill(body);
     if (d.kind === 'thought') {
+      // Like the speech tail, the little circles lead towards the middle of the panel (where the thinker usually is).
+      const side = rect.x + rect.w / 2 >= cx ? 1 : -1;
       ctx.lineWidth = 3;
       for (const [ox, oy, r] of [
         [0.3, 1.25, 9],
         [0.45, 1.55, 6],
       ] as const) {
         ctx.beginPath();
-        ctx.arc(cx + rx * ox, cy + ry * oy, r, 0, Math.PI * 2);
+        ctx.arc(cx + rx * ox * side, cy + ry * oy, r, 0, Math.PI * 2);
         ctx.fill();
         ctx.stroke();
       }
