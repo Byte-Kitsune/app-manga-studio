@@ -375,8 +375,6 @@ export interface PanelRefs {
   characters: { c: Character; look: CharacterLook; refIndex: number | null }[];
   world: { w: WorldEntry; look: WorldLook; refIndex: number | null }[];
   continuityIndex: number | null;
-  /** Reference number of the panel's rough layout sketch, if one is sent. */
-  sketchIndex: number | null;
   style: StyleRefs | null;
   bubbleArea: string | null;
 }
@@ -396,15 +394,14 @@ export function panelPrompt(p: Project, panel: Panel, refs: PanelRefs): string {
       return `- ${look.name}${where}${refIndex ? ` (see reference image ${refIndex}, keep its design exactly)` : ''}: ${look.visual}`;
     })
     .join('\n');
-  return `A single panel of ${comicKind(p)}: exactly one continuous image with one camera view – no panel grid, no split screen, no side-by-side or triptych sections, no vertical dividing lines, no inset frames, no borders.
+  return `A single panel of ${comicKind(p)}: exactly one continuous image with one camera view – no panel grid, no split screen, no side-by-side or triptych sections, no vertical dividing lines, no inset frames, no borders. The composition uses the full width and height of the requested format edge to edge – never a narrower picture with blurred or mirrored side bars (no pillarbox or letterbox).
 Art style: ${p.story.artStyle}.
 Camera: ${shot}.
 ${focusRule(p, panel)}
 Scene: ${panel.description}
 ${chars ? `Characters in this panel:\n${chars}` : 'No main characters in this panel.'}
 ${world ? `Setting / objects:\n${world}` : ''}
-${refs.sketchIndex ? `Reference image ${refs.sketchIndex} is a rough pencil layout sketch of this very panel: follow its composition, camera angle, framing and the placement and poses of figures and objects – but none of its drawing style, its lines or its lack of colour, and take faces, outfits and designs only from the other references.` : ''}
-${refs.continuityIndex ? `Reference image ${refs.continuityIndex} is the previous panel of the same scene: keep environment, lighting and outfits continuous, but use a new composition as described.` : ''}
+${refs.continuityIndex ? `Reference image ${refs.continuityIndex} is the previous panel of the same scene: keep lighting, colour mood and outfits continuous, but use a new composition as described and do not copy its background details.` : ''}
 ${refs.bubbleArea ? `Keep the ${refs.bubbleArea} of the picture visually calm (simple background, no faces or important details there) so speech bubbles can be placed on top later – but still draw the scene through that area: no empty white band, border or frame inside the image.` : ''}
 ${styleRule(refs.style)}
 ${imageRules(p)}`;
@@ -432,8 +429,8 @@ ${who ? `People: ${who}.` : 'No people unless the scene mentions them.'}`;
 function focusRule(p: Project, panel: Panel): string {
   if (p.story.format !== 'webtoon') return '';
   return WIDE_SHOTS.includes(panel.shot)
-    ? 'Composition: one clear focal point; the place may be shown, but keep it readable and not cluttered, in the lighting and mood of the place.'
-    : 'Composition: one clear focal subject fills the frame. The background is secondary and strongly simplified – a soft, low-detail suggestion of the place (blurred shapes, a gradient or a plain tone), no clutter, no small details – but it keeps the lighting, darkness and mood of the place.';
+    ? 'Composition: one clear focal point. The place may be shown, but simplified like an anime background painting: a few large, clear shapes, no clutter and no small props or textures, in the lighting and mood of the place.'
+    : 'Composition: one clear focal subject fills the frame, drawn like a panel of an action webtoon. The background is NOT a detailed room or landscape: only a soft colour gradient with blurred light, or at most two or three large out-of-focus shapes that hint at the place (e.g. the glow of a fire, the bright rectangle of a window). No furniture details, no shelves, pots, hanging herbs, beams, wall or floor textures unless the scene description makes them the subject – if the description lists set dressing around the figures, reduce it to one or two blurred hints. The blur is a smooth, even depth of field across the whole background, never hard-edged blurred blocks, strips or frames. Keep the lighting, colour mood and darkness of the place.';
 }
 
 /** Shots that show the surroundings; only these get the location reference image. */

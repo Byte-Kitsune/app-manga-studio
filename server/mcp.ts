@@ -46,8 +46,8 @@ How to work with it:
 - Palette (story.palette): "bw" = black and white (colours in descriptions are ignored), "color" = full colour (name
   concrete colours for hair, eyes, outfits and places).
 - Layout sketches: before generating real panel images, generate_panel_sketches makes cheap rough pencil sketches
-  (≈ $0.006 each) to check composition, camera and poses. Fix descriptions until the sketches read right; a sketch that is
-  not outdated is sent as layout reference for the real image.
+  (≈ $0.006 each) to check composition, camera and poses. Fix descriptions until the sketches read right. Sketches are
+  never sent to the image model – only the corrected descriptions are.
 - Panels: 1–3 characters each, describe only what is visible. Never put text into image descriptions – dialogue, SFX and
   system windows are rendered by the app. Shots: ${SHOTS.map((s) => s.id).join(', ')}.
 - Image generation costs real money (≈ $0.08 per image at 1K) – generate one image unless asked otherwise.
@@ -662,7 +662,7 @@ function createServer(): McpServer {
     'generate_panel_sketches',
     {
       description:
-        'Cheap rough pencil layout sketches (≈ $0.006 each, no character consistency) for panels of a chapter, one page or the given panels – to check composition, camera and poses before generating real images. By default only panels that still need an image and have no up-to-date sketch. A sketch that is not outdated is sent as layout reference when the real image is generated. Inspect sketches with view_image (sketchImageId).',
+        'Cheap rough pencil layout sketches (≈ $0.006 each, no character consistency) for panels of a chapter, one page or the given panels – to check composition, camera and poses before generating real images. By default only panels that still need an image and have no up-to-date sketch. Sketches are for planning only and are never sent to the image model (they would pull the art towards their own style). Inspect sketches with view_image (sketchImageId).',
       inputSchema: {
         chapterId: z.string(),
         pageId: z.string().optional(),

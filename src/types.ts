@@ -127,9 +127,12 @@ export interface Panel {
   strip?: StripLook;
   /** Solid panel drawn by the app instead of a generated image (black/white transitions, impacts). */
   fill?: PanelFill;
-  /** Cheap rough pencil sketch of the composition; used as layout reference for the real image. */
+  /**
+   * Cheap rough pencil sketch of the composition, for planning only. It is never sent to the image
+   * model: as a reference it pulled the art towards its own detailed storybook look.
+   */
   sketch?: ImageRef;
-  /** Content changed after the sketch was made – it is no longer sent as layout reference. */
+  /** Content changed after the sketch was made. */
   sketchStale?: boolean;
 }
 

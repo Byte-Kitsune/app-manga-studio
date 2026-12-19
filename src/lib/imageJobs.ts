@@ -65,9 +65,9 @@ function previousPanelImage(p: Project, ch: Chapter, pageIndex: number, panelInd
 const MAX_REFS = 12;
 
 /** `withStyle` false for edits: the image being edited already sets the style. */
-function collectRefs(p: Project, panel: Panel, startIndex: number, continuity: ImageRef | null, withStyle = true, layoutSketch = false) {
+function collectRefs(p: Project, panel: Panel, startIndex: number, continuity: ImageRef | null, withStyle = true) {
   const refs: ImageRef[] = [];
-  const info: PanelRefs = { characters: [], world: [], continuityIndex: null, sketchIndex: null, style: null, bubbleArea: null };
+  const info: PanelRefs = { characters: [], world: [], continuityIndex: null, style: null, bubbleArea: null };
   const variants = panel.variantIds ?? {};
   for (const cid of panel.characterIds.slice(0, 4)) {
     const c = p.characters.find((x) => x.id === cid);
@@ -92,10 +92,6 @@ function collectRefs(p: Project, panel: Panel, startIndex: number, continuity: I
   if (continuity) {
     refs.push(continuity);
     info.continuityIndex = startIndex + refs.length;
-  }
-  if (layoutSketch && panel.sketch && !panel.sketchStale) {
-    refs.push(panel.sketch);
-    info.sketchIndex = startIndex + refs.length;
   }
   if (withStyle) info.style = appendStyle(p, refs, startIndex);
   return { refs, info };
@@ -154,7 +150,7 @@ function panelJob(p: Project, chapterId: string, panelId: string, refine?: strin
   if (panel.fill) throw new Error(t('lib.panelGen.fillPanel'));
   if (!panel.description.trim()) throw new Error(t('lib.panelGen.noDescription'));
   const continuity = panel.useContinuity ? previousPanelImage(p, ch, pageIndex, panelIndex) : null;
-  const { refs, info } = collectRefs(p, panel, 0, continuity, true, true);
+  const { refs, info } = collectRefs(p, panel, 0, continuity);
   info.bubbleArea = bubbleArea(p, panel);
   return {
     prompt: panelPrompt(p, panel, info),
