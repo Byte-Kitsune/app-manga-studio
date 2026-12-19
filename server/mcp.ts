@@ -108,7 +108,7 @@ function panelView(pn: Panel) {
     characterIds: pn.characterIds,
     worldIds: pn.worldIds,
     variantIds: pn.variantIds,
-    dialogue: pn.dialogue.map((d) => ({ id: d.id, speakerId: d.speakerId, kind: d.kind, text: d.text, ...(d.system ? { system: d.system } : {}) })),
+    dialogue: pn.dialogue.map((d) => ({ id: d.id, speakerId: d.speakerId, kind: d.kind, text: d.text, ...(d.pos ? { pos: d.pos } : {}), ...(d.system ? { system: d.system } : {}) })),
     sfx: pn.sfx,
     ...(pn.strip ? { strip: pn.strip } : {}),
     ...(pn.fill ? { fill: pn.fill } : {}),
@@ -568,7 +568,14 @@ function createServer(): McpServer {
         if (worldIds !== undefined) pn.worldIds = cleanIds(d as Project, worldIds, 'world');
         // Re-validate variant choices: owners may have left the panel.
         pn.variantIds = cleanVariantIds(d as Project, variantIds ?? pn.variantIds, pn.characterIds, pn.worldIds);
-        if (dialogue !== undefined) pn.dialogue = cleanDialogue(d as Project, dialogue);
+        if (dialogue !== undefined) {
+          // Keep bubble positions the user dragged into place for lines that did not change.
+          const old = pn.dialogue;
+          pn.dialogue = cleanDialogue(d as Project, dialogue).map((nd) => {
+            const same = old.find((o) => o.pos && o.kind === nd.kind && o.text === nd.text);
+            return same ? { ...nd, pos: same.pos } : nd;
+          });
+        }
         if (sfx !== undefined) pn.sfx = sfx;
         if (useContinuity !== undefined) pn.useContinuity = useContinuity;
         if (fill !== undefined) {

@@ -152,9 +152,11 @@ function wrap(ctx: CanvasRenderingContext2D, text: string, maxW: number): string
   return lines.length ? lines : [''];
 }
 
-function defaultPos(i: number, dir: 'rtl' | 'ltr', kind: Dialogue['kind']): { x: number; y: number } {
+function defaultPos(i: number, dir: 'rtl' | 'ltr', kind: Dialogue['kind'], strip = false): { x: number; y: number } {
   // Lower middle: the upper area is where speech bubbles start.
   if (kind === 'system') return { x: 0.5, y: 0.62 };
+  // Webtoon panels mostly have one big figure in the middle: keep bubbles in the corners, off the face.
+  if (strip && kind !== 'narration' && kind !== 'broadcast') return [{ x: 0.2, y: 0.12 }, { x: 0.8, y: 0.12 }, { x: 0.8, y: 0.86 }][i % 3];
   if (kind === 'narration' || kind === 'broadcast') return { x: dir === 'rtl' ? 0.8 : 0.2, y: 0.1 + i * 0.16 };
   const col = i % 3;
   const row = Math.floor(i / 3);
@@ -793,7 +795,7 @@ function drawPanels(
       const isSystem = d.kind === 'system';
       if (!d.text.trim() && !(isSystem && d.system?.status)) return;
       const manual = opts.overridePos?.get(d.id) ?? d.pos;
-      let pos = manual ?? defaultPos(k, opts.dir, d.kind);
+      let pos = manual ?? defaultPos(k, opts.dir, d.kind, project.story.format === 'webtoon');
       // Webtoon: the first bubble sits in the white space above the panel.
       if (!manual && k === 0 && !isSystem && gap >= GAP_FOR_BUBBLES) pos = { x: 0.5, y: -(gap * 0.45) / r.h };
       const x = r.x + pos.x * r.w;
