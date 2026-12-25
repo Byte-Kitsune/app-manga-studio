@@ -954,7 +954,8 @@ function drawPanels(
       const offPanel = !!d.speakerId && !inPanel;
       let target = mark ? { x: r.x + mark.x * r.w, y: r.y + mark.y * r.h } : null;
       if (!target && offPanel) target = { x: x < r.x + r.w / 2 ? r.x - 60 : r.x + r.w + 60, y };
-      const noTail = chained || (alone && !mark);
+      // Thoughts from outside the picture read like narration: no circles leading nowhere.
+      const noTail = chained || (!mark && (alone || (offPanel && d.kind === 'thought')));
       const { cx, cy, rx, ry } = isSystem
         ? drawSystemWindow(ctx, project, d, x, y, area, !manual)
         : drawBubble(ctx, d, x, y, area, !manual, target, noTail);
