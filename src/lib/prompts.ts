@@ -131,7 +131,7 @@ const PANEL_SCHEMA = `{
   "characterIds": ["IDs of the visible characters, max. 3"],
   "worldIds": ["IDs of locations/objects from the world that are visible"],
   "variantIds": { "character or world ID": "variant ID (look/version shown in this panel; omit for the base look)" },
-  "dialogue": [{ "speakerId": "character ID, or null for the narrator", "kind": "${DIALOGUE_KINDS.map((k) => k.id).join(' | ')}", "text": "short, max. ~20 words", "title": "only for kind system: window header, e.g. STATUS, NEW SKILL, QUEST", "status": "only for kind system, optional: { characterId, snapshotId, full } to show a status snapshot" }],
+  "dialogue": [{ "speakerId": "character ID, or null for the narrator", "kind": "${DIALOGUE_KINDS.map((k) => k.id).join(' | ')}", "text": "one natural sentence or thought, max. ~25 words", "chain": "optional true: joined to the previous bubble of the same speaker – for a longer sentence split over two bubbles", "title": "only for kind system: window header, e.g. STATUS, NEW SKILL, QUEST", "status": "only for kind system, optional: { characterId, snapshotId, full } to show a status snapshot" }],
   "sfx": "sound effect onomatopoeia, or empty",
   "fill": "optional, only for panels without a picture: black | white (transitions, silence) | impact (black with a white flash) | structure (black with faint geometric lines); omit for normal panels"
 }`;
@@ -139,7 +139,8 @@ const PANEL_SCHEMA = `{
 const PANEL_RULES = `Rules:
 - LAYOUT_RULE
 - At most 3 main characters per panel, preferably 1–2.
-- Usually 1–2 bubbles per panel (thoughts, speech, narration all count), never more than 3; short sentences. Cut lines the picture already says – what remains must still make sense.
+- Usually 1–2 bubbles per panel (thoughts, speech, narration all count), never more than 3 (a chain of two joined bubbles counts as one). Cut lines the picture already says – what remains must still make sense.
+- Write dialogue and thoughts the way real people talk and think: whole, natural sentences with connecting words and personality – never telegram style or strings of fragments. A deliberately terse character may stay terse; everyone else speaks normally. If a thought needs more room, split it over two chained bubbles instead of chopping it into fragments.
 - Pick the matching look/variant of characters and objects (age, outfit, grade) via "variantIds".
 - "broadcast" dialogue is a voice from a loudspeaker, radio or TV (speakerId null) – good for announcements, slogans and background noise of the world.
 - "system" dialogue is a game-UI window (status, new skill, quest) drawn by the app – use it sparingly, only at key moments; its text may have several short lines separated by newlines.
@@ -456,6 +457,26 @@ export function kleinPanelPrompt(p: Project, panel: Panel, refs: PanelRefs): str
 }
 
 /**
+ * World reference image for FLUX 3 Klein. Without the long art style (it describes characters, so Klein put
+ * people into empty forges) and without the story description (who works there invites figures too).
+ */
+export function kleinWorldPrompt(p: Project, w: WorldEntry, look: WorldLook, baseRef: number | null): string {
+  const visual = look.visual.trim() || w.description;
+  const subject =
+    w.kind === 'location'
+      ? `Background art of an empty place for ${comicKind(p)}, one single continuous view filling the whole canvas: ${visual}`
+      : w.kind === 'creature' || w.kind === 'people'
+        ? `Reference sheet for ${comicKind(p)}, front and side view on a plain white background: ${visual}`
+        : `One single object for ${comicKind(p)}, shown large in clear side view on a plain white background, the object alone: ${visual}`;
+  const lines = [subject];
+  if (look.variant && baseRef) lines.push(`Keep the design, shape and proportions of <ref_image_${baseRef - 1}>; change only what this description says.`);
+  lines.push('Art style: polished anime background art – crisp clean lineart, flat cel shading with hard-edged shadow shapes, smooth colour areas, few details.');
+  lines.push(p.story.palette === 'color' ? COLOR_RULE : BW_RULE);
+  lines.push('No text or letters anywhere.');
+  return lines.join('\n');
+}
+
+/**
  * Rough pencil layout sketch for a panel (cheap text-to-image model, no references):
  * only composition, camera and poses matter, so characters are reduced to a short visual cue.
  */
@@ -519,7 +540,7 @@ export function snapshotChapter(ch: Chapter): string {
       characterIds: [...pn.characterIds],
       worldIds: [...pn.worldIds],
       ...(Object.keys(pn.variantIds ?? {}).length ? { variantIds: { ...pn.variantIds } } : {}),
-      dialogue: pn.dialogue.map((d: Dialogue) => ({ speakerId: d.speakerId, kind: d.kind, text: d.text, ...(d.system ? { system: d.system } : {}) })),
+      dialogue: pn.dialogue.map((d: Dialogue) => ({ speakerId: d.speakerId, kind: d.kind, text: d.text, ...(d.chain ? { chain: true } : {}), ...(d.system ? { system: d.system } : {}) })),
       sfx: pn.sfx,
     })),
   }));

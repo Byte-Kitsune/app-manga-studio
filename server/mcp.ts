@@ -111,7 +111,7 @@ function panelView(pn: Panel) {
     characterIds: pn.characterIds,
     worldIds: pn.worldIds,
     variantIds: pn.variantIds,
-    dialogue: pn.dialogue.map((d) => ({ id: d.id, speakerId: d.speakerId, kind: d.kind, text: d.text, ...(d.pos ? { pos: d.pos } : {}), ...(d.system ? { system: d.system } : {}) })),
+    dialogue: pn.dialogue.map((d) => ({ id: d.id, speakerId: d.speakerId, kind: d.kind, text: d.text, ...(d.pos ? { pos: d.pos } : {}), ...(d.chain ? { chain: true } : {}), ...(d.system ? { system: d.system } : {}) })),
     sfx: pn.sfx,
     ...(pn.strip ? { strip: pn.strip } : {}),
     ...(pn.fill ? { fill: pn.fill } : {}),
@@ -174,7 +174,11 @@ const worldKinds = WORLD_KINDS.map((k) => k.id) as [string, ...string[]];
 const dialogueInput = z.object({
   speakerId: z.string().nullable().optional().describe('Character ID; null/omitted for narration and system windows'),
   kind: z.enum(dialogueKinds).optional().describe(dialogueKinds.join(' | ')),
-  text: z.string().describe('Short line, max. ~20 words. For "system": the window lines, separated by \\n'),
+  text: z.string().describe('One natural sentence or thought, max. ~25 words per bubble. For "system": the window lines, separated by \\n'),
+  chain: z
+    .boolean()
+    .optional()
+    .describe('Joined to the previous bubble (same speaker and kind): split a longer sentence or thought over two connected bubbles'),
   title: z.string().optional().describe('kind "system" only: window header, e.g. STATUS, NEW SKILL, QUEST'),
   style: z.enum(['light', 'dark']).optional().describe('kind "system" only: light (default) or dark semi-transparent window'),
   status: z

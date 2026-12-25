@@ -193,6 +193,30 @@ function defaultPos(i: number, dir: 'rtl' | 'ltr', kind: Dialogue['kind'], strip
   };
 }
 
+/** Text layout and outer size of a bubble (also used to place a chained bubble before drawing it). */
+function measureBubble(ctx: CanvasRenderingContext2D, d: Dialogue, rect: PxRect) {
+  const shout = d.kind === 'shout';
+  const broadcast = d.kind === 'broadcast';
+  const fontSize = shout ? 27 : broadcast ? 20 : 23;
+  // Broadcasts (loudspeaker, radio) use a technical italic face, so they never read as a character speaking.
+  const font = broadcast ? `italic 700 ${fontSize}px "Space Grotesk", sans-serif` : `700 ${fontSize}px "Comic Neue", "Comic Sans MS", sans-serif`;
+  ctx.font = font;
+  const maxW = Math.max(120, Math.min(rect.w * 0.42, 270));
+  const text = shout ? d.text.toUpperCase() : d.text;
+  const lines = wrap(ctx, text, maxW);
+  const lh = fontSize * 1.18;
+  const tw = Math.max(...lines.map((l) => ctx.measureText(l).width));
+  const th = lines.length * lh;
+  const boxed = d.kind === 'narration' || broadcast;
+  const rx = boxed ? tw / 2 + (broadcast ? 20 : 16) : (tw / 2 + 14) * 1.2;
+  const ry = boxed ? th / 2 + (broadcast ? 14 : 12) : (th / 2 + 12) * 1.3;
+  return { font, fontSize, lines, lh, th, rx, ry };
+}
+
+/**
+ * `target`: where the tail / thought circles point (speaker marker or, for off-panel speakers, the panel edge).
+ * `noTail`: plain bubble – the speaker is obvious (alone in the panel) or the bubble is chained to the previous one.
+ */
 function drawBubble(
   ctx: CanvasRenderingContext2D,
   d: Dialogue,
@@ -201,22 +225,12 @@ function drawBubble(
   rect: PxRect,
   clamp: boolean,
   target: { x: number; y: number } | null = null,
+  noTail = false,
 ): { cx: number; cy: number; rx: number; ry: number } {
   const shout = d.kind === 'shout';
   const broadcast = d.kind === 'broadcast';
-  const fontSize = shout ? 27 : broadcast ? 20 : 23;
-  // Broadcasts (loudspeaker, radio) use a technical italic face, so they never read as a character speaking.
-  ctx.font = broadcast ? `italic 700 ${fontSize}px "Space Grotesk", sans-serif` : `700 ${fontSize}px "Comic Neue", "Comic Sans MS", sans-serif`;
-  const maxW = Math.max(120, Math.min(rect.w * 0.42, 270));
-  const text = shout ? d.text.toUpperCase() : d.text;
-  const lines = wrap(ctx, text, maxW);
-  const lh = fontSize * 1.18;
-  const tw = Math.max(...lines.map((l) => ctx.measureText(l).width));
-  const th = lines.length * lh;
-
-  const boxed = d.kind === 'narration' || broadcast;
-  let rx = boxed ? tw / 2 + (broadcast ? 20 : 16) : (tw / 2 + 14) * 1.2;
-  let ry = boxed ? th / 2 + (broadcast ? 14 : 12) : (th / 2 + 12) * 1.3;
+  const { font, fontSize, lines, lh, th, rx, ry } = measureBubble(ctx, d, rect);
+  ctx.font = font;
   if (clamp) {
     const pad = 10;
     const ex = rx * (shout ? 1.18 : 1);
@@ -286,7 +300,9 @@ function drawBubble(
     let tail: Path2D | null = null;
     // Direction towards the speaker marker: tail and thought circles leave the bubble on that side.
     const aim = target && Math.hypot(target.x - cx, target.y - cy) > 1 ? Math.atan2(target.y - cy, target.x - cx) : null;
-    if ((d.kind === 'speech' || d.kind === 'shout') && aim !== null) {
+    if (noTail) {
+      // No tail.
+    } else if ((d.kind === 'speech' || d.kind === 'shout') && aim !== null) {
       const f = shout ? 1.05 : 0.9;
       const ex = cx + Math.cos(aim) * rx * f;
       const ey = cy + Math.sin(aim) * ry * f;
@@ -318,7 +334,7 @@ function drawBubble(
     ctx.setLineDash([]);
     if (tail) ctx.fill(tail);
     ctx.fill(body);
-    if (d.kind === 'thought') {
+    if (d.kind === 'thought' && !noTail) {
       // The little circles lead towards the thinker's marker, or else towards the middle of the panel.
       const side = rect.x + rect.w / 2 >= cx ? 1 : -1;
       const steps: [number, number, number][] =
@@ -346,6 +362,66 @@ function drawBubble(
   ctx.textBaseline = 'middle';
   lines.forEach((l, i) => ctx.fillText(l, cx, cy - th / 2 + lh * (i + 0.5)));
   return { cx, cy, rx, ry };
+}
+
+type Ellipse = { cx: number; cy: number; rx: number; ry: number };
+
+/** Point on the ellipse outline in the direction of (dx, dy), pulled `inset` px inwards. */
+function ellipseEdge(e: Ellipse, dx: number, dy: number, inset: number): XY {
+  const a = Math.atan2(dy, dx);
+  const k = 1 / Math.hypot(Math.cos(a) / e.rx, Math.sin(a) / e.ry);
+  return { x: e.cx + Math.cos(a) * (k - inset), y: e.cy + Math.sin(a) * (k - inset) };
+}
+
+/**
+ * Joins a chained bubble to the previous one: speech gets a narrow white bridge whose sides continue the
+ * outlines, thoughts a small circle between the two clouds, narration boxes simply sit close together.
+ */
+function drawChainLink(ctx: CanvasRenderingContext2D, kind: Dialogue['kind'], a: Ellipse, b: Ellipse) {
+  if (kind === 'narration' || kind === 'broadcast') return;
+  const dx = b.cx - a.cx;
+  const dy = b.cy - a.cy;
+  const len = Math.hypot(dx, dy);
+  if (len < 1) return;
+  if (kind === 'thought') {
+    const p = ellipseEdge(a, dx, dy, -2);
+    const q = ellipseEdge(b, -dx, -dy, -2);
+    const m = { x: (p.x + q.x) / 2, y: (p.y + q.y) / 2 };
+    if (Math.hypot(q.x - p.x, q.y - p.y) < 14) return;
+    ctx.save();
+    ctx.lineWidth = 3;
+    ctx.strokeStyle = '#000';
+    ctx.fillStyle = '#fff';
+    ctx.beginPath();
+    ctx.arc(m.x, m.y, 7, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.restore();
+    return;
+  }
+  const p = ellipseEdge(a, dx, dy, 6);
+  const q = ellipseEdge(b, -dx, -dy, 6);
+  const nx = (-dy / len) * 10;
+  const ny = (dx / len) * 10;
+  ctx.save();
+  ctx.fillStyle = '#fff';
+  ctx.strokeStyle = '#000';
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.moveTo(p.x + nx, p.y + ny);
+  ctx.lineTo(q.x + nx, q.y + ny);
+  ctx.lineTo(q.x - nx, q.y - ny);
+  ctx.lineTo(p.x - nx, p.y - ny);
+  ctx.closePath();
+  ctx.fill();
+  // Only the long sides: the bridge flows into both bubbles without a seam.
+  ctx.beginPath();
+  ctx.moveTo(p.x + nx, p.y + ny);
+  ctx.lineTo(q.x + nx, q.y + ny);
+  ctx.moveTo(p.x - nx, p.y - ny);
+  ctx.lineTo(q.x - nx, q.y - ny);
+  ctx.stroke();
+  ctx.restore();
 }
 
 // ---------------------------------------------------------------- system windows
@@ -845,25 +921,47 @@ function drawPanels(
     const area = geo.bubbleAreas[i] ?? r;
     const gap = geo.gaps[i] ?? 0;
     const perSpeaker = new Map<string, number>();
+    let prev: (Ellipse & { d: Dialogue }) | null = null;
     pn.dialogue.forEach((d, k) => {
       const isSystem = d.kind === 'system';
       if (!d.text.trim() && !(isSystem && d.system?.status)) return;
       const mark = d.speakerId && POINTING.includes(d.kind) ? markerOf(pn, d.speakerId) : undefined;
       const manual = opts.overridePos?.get(d.id) ?? d.pos;
+      const chained = !!d.chain && !isSystem && prev !== null && prev.d.kind === d.kind && prev.d.speakerId === d.speakerId;
       let pos = manual ?? defaultPos(k, opts.dir, d.kind, project.story.format === 'webtoon');
-      if (!manual && mark) {
+      if (!manual && chained) {
+        // Below the previous bubble, shifted a little towards the middle of the panel.
+        const { rx, ry } = measureBubble(ctx, d, area);
+        const towards = prev!.cx < r.x + r.w / 2 ? 1 : -1;
+        const cx = prev!.cx + towards * Math.min(prev!.rx, rx) * 0.45;
+        const cy = prev!.cy + prev!.ry + ry + 18;
+        pos = { x: (cx - r.x) / r.w, y: (cy - r.y) / r.h };
+      } else if (!manual && mark) {
         // Next to the speaker: above them, or below when they are near the top; a second line of the same speaker stacks further away.
         const n = perSpeaker.get(d.speakerId!) ?? 0;
         const up = mark.y > 0.4;
         pos = { x: Math.min(Math.max(mark.x, 0.2), 0.8), y: up ? mark.y - 0.32 - n * 0.2 : mark.y + 0.32 + n * 0.2 };
       }
-      if (d.speakerId) perSpeaker.set(d.speakerId, (perSpeaker.get(d.speakerId) ?? 0) + 1);
+      if (d.speakerId && !chained) perSpeaker.set(d.speakerId, (perSpeaker.get(d.speakerId) ?? 0) + 1);
       // Webtoon: the first bubble sits in the white space above the panel.
       if (!manual && !mark && k === 0 && !isSystem && gap >= GAP_FOR_BUBBLES) pos = { x: 0.5, y: -(gap * 0.45) / r.h };
       const x = r.x + pos.x * r.w;
       const y = r.y + pos.y * r.h;
-      const target = mark ? { x: r.x + mark.x * r.w, y: r.y + mark.y * r.h } : null;
-      const { cx, cy, rx, ry } = isSystem ? drawSystemWindow(ctx, project, d, x, y, area, !manual) : drawBubble(ctx, d, x, y, area, !manual, target);
+      // Tail rules: chained bubbles and the only person in the panel need none (unless a marker was placed);
+      // a speaker outside the picture points at the nearest side edge instead of at someone in it.
+      const inPanel = !!d.speakerId && pn.characterIds.includes(d.speakerId);
+      const alone = inPanel && pn.characterIds.length === 1;
+      const offPanel = !!d.speakerId && !inPanel;
+      let target = mark ? { x: r.x + mark.x * r.w, y: r.y + mark.y * r.h } : null;
+      if (!target && offPanel) target = { x: x < r.x + r.w / 2 ? r.x - 60 : r.x + r.w + 60, y };
+      const noTail = chained || (alone && !mark);
+      const { cx, cy, rx, ry } = isSystem
+        ? drawSystemWindow(ctx, project, d, x, y, area, !manual)
+        : drawBubble(ctx, d, x, y, area, !manual, target, noTail);
+      if (chained) {
+        drawChainLink(ctx, d.kind, prev!, { cx, cy, rx, ry });
+      }
+      prev = isSystem ? null : { cx, cy, rx, ry, d };
       bubbles.push({ panelIndex: i, dialogueId: d.id, cx, cy, rx, ry, shape: isSystem ? 'rect' : 'ellipse' });
     });
     // Speaker markers: only in the editor and only on the selected panel. Dashed = not placed yet.

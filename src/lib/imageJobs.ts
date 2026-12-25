@@ -8,6 +8,7 @@ import { stripOf } from './strip';
 import {
   characterSheetPrompt,
   kleinPanelPrompt,
+  kleinWorldPrompt,
   kleinRefTags,
   panelPrompt,
   panelSketchPrompt,
@@ -198,7 +199,7 @@ function characterJob(p: Project, characterId: string, variantId?: string, refin
   };
 }
 
-function worldJob(p: Project, worldId: string, variantId?: string): ImageJob {
+function worldJob(p: Project, worldId: string, variantId: string | undefined, flavor: PromptFlavor): ImageJob {
   const w = p.world.find((x) => x.id === worldId);
   if (!w) throw new Error(t('lib.panelGen.worldNotFound'));
   const v = variantId ? w.variants.find((x) => x.id === variantId) : undefined;
@@ -207,9 +208,10 @@ function worldJob(p: Project, worldId: string, variantId?: string): ImageJob {
   // A variant (e.g. a potion grade) is drawn from the base image so the design stays the same.
   const base = v ? w.images.find((i) => i.id === w.canonicalImageId) : undefined;
   const refs: ImageRef[] = base ? [base] : [];
-  const style = appendStyle(p, refs, 0);
+  // Klein: style references would pull figures from their panels into the empty place.
+  const style = flavor === 'klein' ? null : appendStyle(p, refs, 0);
   return {
-    prompt: worldImagePrompt(p, w, look, base ? 1 : null, style),
+    prompt: flavor === 'klein' ? kleinWorldPrompt(p, w, look, base ? 1 : null) : worldImagePrompt(p, w, look, base ? 1 : null, style),
     references: refs,
     aspectRatio: w.kind === 'location' ? '16:9' : '4:3',
     note: v ? t('world.image.variantNote', { variant: v.name }) : t('world.image.note'),
@@ -258,7 +260,7 @@ export function buildImageJob(p: Project, target: GenerateTarget, refine?: strin
     case 'character':
       return retag(characterJob(p, target.characterId, target.variantId, refine), flavor);
     case 'world':
-      return retag(worldJob(p, target.worldId, target.variantId), flavor);
+      return worldJob(p, target.worldId, target.variantId, flavor);
     case 'panel': {
       const job = panelJob(p, target.chapterId, target.panelId, refine, flavor);
       // A new panel image already has its Klein prompt; refine prompts still need the tags.

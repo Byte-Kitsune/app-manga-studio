@@ -134,6 +134,7 @@ export const chapter = {
     text: 'Text',
     narrator: '– Narrator –',
     resetPosition: 'Reset position',
+    chain: 'Join to the previous bubble (same speaker, connected bubbles)',
     addBubble: '+ Speech bubble',
     dragHint: 'Bubbles can be dragged with the mouse in the page view. The coloured circles are the speakers: drag them onto the person and the bubbles point at them.',
     sfx: 'Sound effect (SFX)',

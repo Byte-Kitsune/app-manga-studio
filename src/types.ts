@@ -105,6 +105,8 @@ export interface Dialogue {
   system?: SystemWindow;
   /** Bubble center relative to the panel (0..1). Empty = automatic placement. */
   pos?: { x: number; y: number };
+  /** Joined to the previous bubble (same speaker, same kind): one long thought or sentence split over two bubbles. */
+  chain?: boolean;
 }
 
 export interface Panel {
@@ -224,7 +226,7 @@ export interface CostEntry {
 }
 
 export interface Project {
-  version: 8;
+  version: 9;
   story: StoryBible;
   characters: Character[];
   world: WorldEntry[];
@@ -358,7 +360,7 @@ export function uid(): ID {
 
 export function emptyProject(): Project {
   return {
-    version: 8,
+    version: 9,
     story: {
       title: 'My Manga',
       language: 'English',

@@ -12,6 +12,8 @@ export interface RawDialogue {
   style?: string;
   /** kind "system": show a status snapshot */
   status?: { characterId?: string; snapshotId?: string; full?: boolean } | null;
+  /** Joined to the previous bubble of the same speaker. */
+  chain?: boolean;
 }
 export interface RawPanel {
   description?: string;
@@ -92,7 +94,14 @@ export function cleanDialogue(p: Project, raw: unknown): Dialogue[] {
         text: String(d.text ?? '').trim(),
       };
       if (kind === 'system') out.system = cleanSystem(p, d);
+      else if (d.chain) out.chain = true;
       return out;
+    })
+    .map((d, i, all) => {
+      // A chain needs a previous bubble of the same speaker and kind.
+      const prev = all[i - 1];
+      if (d.chain && !(prev && prev.kind === d.kind && prev.speakerId === d.speakerId)) delete d.chain;
+      return d;
     });
 }
 

@@ -182,7 +182,7 @@ export function PanelInspector({ chapterId, panel, panelNumber, onMove, onDelete
       )}
 
       <h4>{t('chapter.inspector.text')}</h4>
-      {panel.dialogue.map((d) => (
+      {panel.dialogue.map((d, k) => (
         <div key={d.id} className="dialogue-row">
           <div className="row tight">
             {d.kind !== 'system' && (
@@ -202,6 +202,16 @@ export function PanelInspector({ chapterId, panel, panelNumber, onMove, onDelete
                 </option>
               ))}
             </select>
+            {k > 0 && d.kind !== 'system' && (
+              <button
+                className={`ghost tiny${d.chain ? ' active' : ''}`}
+                title={t('chapter.inspector.chain')}
+                aria-pressed={!!d.chain}
+                onClick={() => setDialogue(d.id, { chain: !d.chain || undefined })}
+              >
+                ⛓
+              </button>
+            )}
             <button className="ghost tiny" title={t('chapter.inspector.resetPosition')} onClick={() => setDialogue(d.id, { pos: undefined })}>
               ⟲
             </button>

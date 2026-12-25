@@ -79,6 +79,10 @@ export function migrateProject(raw: unknown): Project {
     p.story = { ...p.story, localArtStyle: p.story.localArtStyle ?? '' };
     p.version = 8;
   }
+  if (p.version === 8) {
+    // v9: optional bubble chains (Dialogue.chain) – nothing to convert.
+    p.version = 9;
+  }
   p.story.language ||= 'English';
   return p as Project;
 }

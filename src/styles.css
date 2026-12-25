@@ -266,3 +266,4 @@ nav { display: flex; gap: 2px; }
 .dialogue-row .row > button { flex: 0 0 auto; }
 /* Keep the "on" state while hovering (the generic button hover would win otherwise). */
 .vtab.on:hover:not(:disabled), .chip.on:hover:not(:disabled) { background: var(--accent-hover); border-color: var(--accent-hover); color: var(--on-accent); }
+button.ghost.active { color: var(--accent); border-color: var(--accent); }
