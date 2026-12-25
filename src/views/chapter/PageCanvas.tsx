@@ -52,7 +52,8 @@ export function PageCanvas({ project, page, dir, format, selectedPanelId, onSele
     hits.current = strip ? renderStrip(ctx, project, page, images, opts) : renderPage(ctx, project, page, images, { ...opts, dir });
   };
 
-  useEffect(draw, [project, page, images, dir, strip, height, selectedPanelId, fontsReady]);
+  // The renderer reads only the story settings and the characters besides the page itself.
+  useEffect(draw, [project.story, project.characters, page, images, dir, strip, height, selectedPanelId, fontsReady]);
 
   const toPage = (e: React.PointerEvent) => {
     const r = canvasRef.current!.getBoundingClientRect();

@@ -21,6 +21,7 @@ import {
   getSettings,
   putImageFile,
   readImageFile,
+  readThumbFile,
   saveProject,
   secretStatus,
   setSecrets,
@@ -166,7 +167,7 @@ export async function apiMiddleware(req: IncomingMessage, res: ServerResponse, n
     const img = /^\/api\/images\/([A-Za-z0-9_-]{1,64})$/.exec(path);
     if (img) {
       if (method === 'GET') {
-        const bytes = await readImageFile(img[1]);
+        const bytes = /\?(.*&)?thumb\b/.test(url) ? await readThumbFile(img[1]) : await readImageFile(img[1]);
         if (!bytes) throw new HttpError(404, 'Image not found.');
         res.writeHead(200, { 'Content-Type': sniffImageType(bytes), 'Cache-Control': 'private, max-age=31536000, immutable' });
         res.end(bytes);

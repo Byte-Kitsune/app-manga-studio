@@ -19,8 +19,18 @@ function isFinished(ch: Chapter): boolean {
 /** Titles like "Chapter 4: Fever" already carry their number. */
 const hasNumber = (title: string, n: number) => new RegExp(`^\\S+ ${n}\\b`).test(title.trim());
 
+interface SectionProps {
+  project: Project;
+  page: Page;
+  dir: 'rtl' | 'ltr';
+}
+
+/** Changes elsewhere in the project (new images, costs, other chapters) must not redraw a section. */
+const sameSection = (a: SectionProps, b: SectionProps) =>
+  a.page === b.page && a.dir === b.dir && a.project.story === b.project.story && a.project.characters === b.project.characters;
+
 /** One page or strip section, drawn exactly like the export. */
-const Section = memo(function Section({ project, page, dir }: { project: Project; page: Page; dir: 'rtl' | 'ltr' }) {
+const Section = memo(function Section({ project, page, dir }: SectionProps) {
   const box = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const [near, setNear] = useState(false);
@@ -49,14 +59,14 @@ const Section = memo(function Section({ project, page, dir }: { project: Project
     return () => {
       alive = false;
     };
-  }, [near, project, page, dir, strip, height, scale]);
+  }, [near, project.story, project.characters, page, dir, strip, height, scale]);
 
   return (
     <div ref={box} className="reader-section" style={{ aspectRatio: `${width} / ${height}` }}>
       {near && <canvas ref={canvas} width={Math.round(width * scale)} height={Math.round(height * scale)} />}
     </div>
   );
-});
+}, sameSection);
 
 /** Read-only view of all finished chapters as one endless scroll. Remembers where the reader stopped. */
 export function Reader({ onClose }: { onClose: () => void }) {

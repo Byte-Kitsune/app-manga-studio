@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import type { ImageRef } from './types';
-import { imageUrl } from './lib/api';
+import { fullUrl, imageUrl, thumbUrl } from './lib/api';
 
 export function Field({ label, hint, children }: { label: string; hint?: string; children: ReactNode }) {
   return (
@@ -46,24 +46,19 @@ export function Thumb({
   onClick,
   className = '',
   badge,
+  full,
 }: {
   img: ImageRef;
   selected?: boolean;
   onClick?: () => void;
   className?: string;
   badge?: ReactNode;
+  /** Shown large: load the original instead of the small preview. */
+  full?: boolean;
 }) {
-  const [src, setSrc] = useState<string>();
-  useEffect(() => {
-    let alive = true;
-    imageUrl(img).then((u) => alive && setSrc(u));
-    return () => {
-      alive = false;
-    };
-  }, [img.id]);
   return (
     <div className={`thumb ${selected ? 'selected' : ''} ${className}`} onClick={onClick} title={img.note || img.prompt}>
-      {src ? <img src={src} alt="" /> : <div className="thumb-empty">…</div>}
+      <img src={full ? fullUrl(img) : thumbUrl(img)} alt="" loading="lazy" decoding="async" />
       {badge && <span className="thumb-badge">{badge}</span>}
     </div>
   );

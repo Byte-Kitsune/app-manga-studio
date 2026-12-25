@@ -41,7 +41,7 @@ export function ImageGallery({ images, mainId, onSelect, onRemove, onAdd, onGene
 
   return (
     <div className="gallery">
-      {main ? <Thumb img={main} className="hero" onClick={() => setLightbox(main)} /> : !images.length && <Empty>{emptyText}</Empty>}
+      {main ? <Thumb img={main} className="hero" full onClick={() => setLightbox(main)} /> : !images.length && <Empty>{emptyText}</Empty>}
       <div className="toolbar">
         {onGenerate && (
           <>

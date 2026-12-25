@@ -7,9 +7,11 @@ import { assertImageId, getProject, putImageFile, readImageFile, replaceProject 
 function imageIds(p: Project): string[] {
   const ids: string[] = [];
   p.characters.forEach((c) => c.sheets.forEach((s) => ids.push(s.id)));
+  [...p.characters, ...p.world].forEach((x) => x.variants.forEach((v) => v.images.forEach((s) => ids.push(s.id))));
+  p.story.styleRefs?.forEach((s) => ids.push(s.id));
   p.world.forEach((w) => w.images.forEach((s) => ids.push(s.id)));
-  p.chapters.forEach((c) => c.pages.forEach((pg) => pg.panels.forEach((pn) => pn.images.forEach((s) => ids.push(s.id)))));
-  return ids;
+  p.chapters.forEach((c) => c.pages.forEach((pg) => pg.panels.forEach((pn) => [...pn.images, ...(pn.sketch ? [pn.sketch] : [])].forEach((s) => ids.push(s.id)))));
+  return [...new Set(ids)];
 }
 
 /** ZIP with `project.json` and `images/<id>.png` (same format as the browser-only version). */

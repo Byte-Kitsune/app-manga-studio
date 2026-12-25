@@ -29,6 +29,28 @@ export function deepEqual(a: unknown, b: unknown): boolean {
   return false;
 }
 
+/**
+ * Returns `next`, but keeps every object of `prev` whose content did not change. A freshly loaded project would
+ * otherwise consist of new objects only, and the app would redraw every page after each small remote change.
+ */
+export function reuseUnchanged<T>(prev: unknown, next: T): T {
+  if (Object.is(prev, next)) return next;
+  if (Array.isArray(next)) {
+    if (!Array.isArray(prev)) return next;
+    const old = isIdArray(prev) && isIdArray(next) ? new Map(prev.map((x) => [x.id, x])) : null;
+    const out = next.map((x, i) => reuseUnchanged(old ? old.get((x as WithId).id) : prev[i], x));
+    return (out.length === prev.length && out.every((x, i) => Object.is(x, prev[i])) ? prev : out) as T;
+  }
+  if (isObj(next) && isObj(prev)) {
+    const keys = Object.keys(next);
+    const out: Obj = {};
+    for (const k of keys) out[k] = reuseUnchanged(prev[k], next[k]);
+    const same = keys.length === Object.keys(prev).length && keys.every((k) => k in prev && Object.is(out[k], prev[k]));
+    return (same ? prev : out) as T;
+  }
+  return next;
+}
+
 export function merge3<T>(base: T, local: T, remote: T): T {
   if (deepEqual(local, base)) return remote;
   if (deepEqual(remote, base) || deepEqual(local, remote)) return local;

@@ -399,7 +399,7 @@ export function panelPrompt(p: Project, panel: Panel, refs: PanelRefs): string {
 Art style: ${p.story.artStyle}.
 Camera: ${shot}.
 ${focusRule(p, panel)}
-Scene: ${panel.description}
+Scene: ${panel.description} ${speakingRule(p, panel)}
 ${chars ? `Characters in this panel:\n${chars}` : 'No main characters in this panel.'}
 ${world ? `Setting / objects:\n${world}` : ''}
 ${refs.continuityIndex ? `Reference image ${refs.continuityIndex} is the previous panel of the same scene: keep lighting, colour mood and outfits continuous, but use a new composition as described and do not copy its background details.` : ''}
@@ -433,7 +433,7 @@ function withoutPeople(style: string): string {
 export function kleinPanelPrompt(p: Project, panel: Panel, refs: PanelRefs): string {
   const tag = (n: number) => `<ref_image_${n - 1}>`;
   const shot = SHOTS.find((s) => s.id === panel.shot)?.en ?? panel.shot;
-  const lines = [`A single panel of ${comicKind(p)}. Camera: ${shot}.`, panel.description.trim()];
+  const lines = [`A single panel of ${comicKind(p)}. Camera: ${shot}.`, `${panel.description.trim()} ${speakingRule(p, panel)}`.trim()];
   for (const { c, look, refIndex } of refs.characters) {
     lines.push(
       refIndex
@@ -526,6 +526,24 @@ ${who ? `People: ${who}.` : 'No people unless the scene mentions them.'}`;
 }
 
 /** Webtoon panels: one clear focus; only wide shots show the place in detail. */
+/**
+ * Names the characters who speak in this panel, so they are drawn with an open mouth: the reference sheets show
+ * closed mouths, and a closed mouth next to a speech bubble looks wrong. Skipped when the text already says something
+ * about the mouth or the speaker is seen from behind.
+ */
+function speakingRule(p: Project, panel: Panel): string {
+  if (/\b(mouth|lips|from behind|back view)\b/i.test(panel.description)) return '';
+  const lines = panel.characterIds.flatMap((id) => {
+    const said = panel.dialogue.filter((d) => d.speakerId === id && (d.kind === 'speech' || d.kind === 'shout') && d.text.trim());
+    const name = p.characters.find((c) => c.id === id)?.name;
+    if (!said.length || !name) return [];
+    return said.some((d) => d.kind === 'shout')
+      ? `${name} is shouting: mouth wide open.`
+      : `${name} is speaking: lips parted, mouth open in the middle of a word.`;
+  });
+  return lines.join(' ');
+}
+
 function focusRule(p: Project, panel: Panel): string {
   if (p.story.format !== 'webtoon') return '';
   return WIDE_SHOTS.includes(panel.shot)

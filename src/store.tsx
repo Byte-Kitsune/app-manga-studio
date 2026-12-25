@@ -13,7 +13,7 @@ import {
   updateServerSettings,
 } from './lib/api';
 import type { GenerateRequest, GenerateResponse } from './lib/llmTypes';
-import { merge3 } from './lib/merge';
+import { merge3, reuseUnchanged } from './lib/merge';
 import { getLocale, resolveLocale, setLocale, t } from './i18n';
 
 interface Job {
@@ -125,8 +125,9 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       const base = baseRef.current;
       if (!env.project || env.revision <= base.revision) return;
       const local = projectRef.current;
-      const merged = !local || local === base.project || !base.project ? env.project : merge3(base.project, local, env.project);
-      baseRef.current = { revision: env.revision, project: env.project };
+      const remote = reuseUnchanged(base.project, env.project);
+      const merged = !local || local === base.project || !base.project ? remote : merge3(base.project, local, remote);
+      baseRef.current = { revision: env.revision, project: remote };
       if (foreign) {
         // Undo snapshots predate the remote change; replaying them would revert it.
         history.current = [];

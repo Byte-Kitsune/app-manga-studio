@@ -93,15 +93,24 @@ export async function fetchComfyStatus(): Promise<ComfyStatus | null> {
 
 /** Display URL; falls back to the remote URL for images that could not be stored. */
 export async function imageUrl(img: ImageRef): Promise<string | undefined> {
-  return img.remoteUrl ?? `/api/images/${img.id}`;
+  return fullUrl(img);
 }
 
+export const fullUrl = (img: ImageRef): string => img.remoteUrl ?? `/api/images/${img.id}`;
+/** Small preview for thumbnails and lists. */
+export const thumbUrl = (img: ImageRef): string => img.remoteUrl ?? `/api/images/${img.id}?thumb`;
+
+/** Most recently used full images; older ones are dropped so long chapters do not fill the memory. */
 const elementCache = new Map<string, Promise<HTMLImageElement | null>>();
+const MAX_ELEMENTS = 80;
 
 /** Loads an image as an HTMLImageElement (for canvas rendering). */
 export function imageElement(img: ImageRef): Promise<HTMLImageElement | null> {
   let p = elementCache.get(img.id);
-  if (!p) {
+  if (p) {
+    elementCache.delete(img.id);
+    elementCache.set(img.id, p);
+  } else {
     p = imageUrl(img).then(
       (url) =>
         new Promise<HTMLImageElement | null>((resolve) => {
@@ -114,6 +123,7 @@ export function imageElement(img: ImageRef): Promise<HTMLImageElement | null> {
         }),
     );
     elementCache.set(img.id, p);
+    if (elementCache.size > MAX_ELEMENTS) elementCache.delete(elementCache.keys().next().value!);
   }
   return p;
 }

@@ -3,6 +3,7 @@
  *
  *   $DATA_DIR/project.json   { revision, project }
  *   $DATA_DIR/images/<id>    raw image bytes (type is sniffed when served)
+ *   $DATA_DIR/thumbs/<id>    small WebP previews, made on demand (safe to delete)
  *   $DATA_DIR/settings.json  GenerationSettings
  *   $DATA_DIR/secrets.json   API keys (mode 0600); environment variables take precedence
  *
@@ -10,9 +11,10 @@
  * which the app receives via SSE (`GET /api/events`).
  */
 import { EventEmitter } from 'node:events';
-import { chmod, mkdir, readFile, rename, writeFile } from 'node:fs/promises';
+import { chmod, mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { produce } from 'immer';
+import sharp from 'sharp';
 import type { GenerationSettings, Project, SecretName, SecretStatus } from '../src/types.ts';
 import { DEFAULT_GENERATION_SETTINGS, emptyProject } from '../src/types.ts';
 import { migrateProject } from '../src/lib/migrate.ts';
@@ -24,6 +26,8 @@ const PROJECT_FILE = join(DATA_DIR, 'project.json');
 const SETTINGS_FILE = join(DATA_DIR, 'settings.json');
 const SECRETS_FILE = join(DATA_DIR, 'secrets.json');
 const IMAGES_DIR = join(DATA_DIR, 'images');
+const THUMBS_DIR = join(DATA_DIR, 'thumbs');
+const THUMB_WIDTH = 480;
 
 export const events = new EventEmitter();
 events.setMaxListeners(0);
@@ -144,6 +148,7 @@ export async function putImageFile(id: string, bytes: Uint8Array): Promise<void>
   assertImageId(id);
   await mkdir(IMAGES_DIR, { recursive: true });
   await writeAtomic(join(IMAGES_DIR, id), bytes);
+  await rm(join(THUMBS_DIR, id), { force: true });
 }
 
 export async function readImageFile(id: string): Promise<Buffer | null> {
@@ -153,6 +158,39 @@ export async function readImageFile(id: string): Promise<Buffer | null> {
   } catch (e) {
     if ((e as NodeJS.ErrnoException).code === 'ENOENT') return null;
     throw e;
+  }
+}
+
+const thumbJobs = new Map<string, Promise<Buffer | null>>();
+
+/** Small WebP preview of an image; the original bytes if it cannot be resized. */
+export function readThumbFile(id: string): Promise<Buffer | null> {
+  assertImageId(id);
+  let job = thumbJobs.get(id);
+  if (!job) {
+    job = makeThumb(id).finally(() => thumbJobs.delete(id));
+    thumbJobs.set(id, job);
+  }
+  return job;
+}
+
+async function makeThumb(id: string): Promise<Buffer | null> {
+  const file = join(THUMBS_DIR, id);
+  try {
+    return await readFile(file);
+  } catch (e) {
+    if ((e as NodeJS.ErrnoException).code !== 'ENOENT') throw e;
+  }
+  const bytes = await readImageFile(id);
+  if (!bytes) return null;
+  try {
+    const small = await sharp(bytes).rotate().resize({ width: THUMB_WIDTH, withoutEnlargement: true }).webp({ quality: 80 }).toBuffer();
+    await mkdir(THUMBS_DIR, { recursive: true });
+    await writeAtomic(file, small);
+    return small;
+  } catch (e) {
+    console.error(`Preview of image ${id} failed:`, e);
+    return bytes;
   }
 }
 
