@@ -40,6 +40,7 @@ export const settings: Messages['settings'] = {
     checking: 'Prüfe Backend…',
     unreachable: 'Kein Backend erreichbar. Die Claude-Backends brauchen „npm run dev“ oder Docker (nicht den statischen Build).',
     cliFound: 'Claude CLI gefunden ({version}). Anmeldung über „claude“ bzw. CLAUDE_CODE_OAUTH_TOKEN.',
+    cliLoggedOut: 'Claude CLI gefunden, aber nicht angemeldet. „claude auth login“ ausführen (Docker: „docker compose exec app claude auth login“).',
     cliMissing: 'Claude CLI nicht verfügbar: {error}',
     unknown: 'unbekannt',
     apiReady: 'Backend erreichbar, ein Anthropic-API-Key ist gesetzt.',
@@ -49,6 +50,9 @@ export const settings: Messages['settings'] = {
 
   images: {
     title: 'Bild-Modelle',
+    promptRewrite: 'Meine Texte vor jedem Bild von der Story-KI umschreiben lassen',
+    promptRewriteHint:
+      'Schreib in deiner Sprache und sag einfach, was dich stört. Die Story-KI macht daraus eine genaue englische Bildbeschreibung; beim „Nachbessern“ sieht sie sich auch das aktuelle Bild an. Deine eigenen Texte bleiben unverändert. Dauert pro Auftrag ein paar Sekunden länger.',
     textToImage: 'Bild ohne Referenzen',
     edit: 'Bild mit Referenzen (Edit)',
     endpointHint: 'Die Bild-Endpunkte müssen die Parameter {params} verstehen (Nano-Banana-Familie, viele Edit-Modelle).',

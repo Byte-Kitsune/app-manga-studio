@@ -132,8 +132,11 @@ function BackendStatusLine({ backend }: { backend: Exclude<LlmBackend, 'fal'> })
     kind = 'bad';
     text = t('settings.status.unreachable');
   } else if (status && backend === 'claude-cli') {
-    kind = status.claudeCli.available ? 'ok' : 'bad';
-    text = status.claudeCli.available
+    const loggedOut = status.claudeCli.available && status.claudeCli.loggedIn === false;
+    kind = status.claudeCli.available && !loggedOut ? 'ok' : 'bad';
+    text = loggedOut
+      ? t('settings.status.cliLoggedOut')
+      : status.claudeCli.available
       ? t('settings.status.cliFound', { version: status.claudeCli.version ?? '?' })
       : t('settings.status.cliMissing', { error: status.claudeCli.error ?? t('settings.status.unknown') });
   } else if (status && backend === 'anthropic') {
@@ -257,6 +260,11 @@ export function SettingsView() {
           </select>
         </Field>
       </div>
+      <label className="check">
+        <input type="checkbox" checked={settings.promptRewrite} onChange={(e) => set({ promptRewrite: e.target.checked })} />
+        {t('settings.images.promptRewrite')}
+      </label>
+      <p className="hint">{t('settings.images.promptRewriteHint')}</p>
       {settings.imageBackend === 'comfyui' ? (
         <>
           <ComfyStatusLine />

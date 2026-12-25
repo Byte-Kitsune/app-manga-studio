@@ -152,7 +152,7 @@ async function imageContent(id: string): Promise<CallToolResult['content'][numbe
 }
 
 async function generate(req: GenerateRequest, preview: boolean): Promise<CallToolResult> {
-  const r = await generateImages({ ...req, locale: 'en' }, SOURCE);
+  const r = await generateImages({ rewrite: false, ...req, locale: 'en' }, SOURCE);
   const content: CallToolResult['content'] = [
     { type: 'text', text: JSON.stringify({ images: imageSummary(r.images), costUsd: Number(r.cost.toFixed(3)) }, null, 2) },
   ];
@@ -715,7 +715,7 @@ function createServer(): McpServer {
         await Promise.all(
           targets.slice(i, i + 4).map(async (pn) => {
             try {
-              const r = await generateImages({ kind: 'panel', chapterId, panelId: pn.id, sketch: true, backend: b, locale: 'en' }, SOURCE);
+              const r = await generateImages({ kind: 'panel', chapterId, panelId: pn.id, sketch: true, rewrite: false, backend: b, locale: 'en' }, SOURCE);
               done.push({ panelId: pn.id, sketchImageId: r.images[0].id });
               cost += r.cost;
             } catch (e) {

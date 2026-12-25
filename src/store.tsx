@@ -261,9 +261,10 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       await flush();
       const r = await generateOnServer({ ...req, locale: getLocale() });
       await enqueue(() => pull(false));
+      if (r.warning) toast(r.warning, 'error');
       return r;
     },
-    [flush, enqueue, pull],
+    [flush, enqueue, pull, toast],
   );
 
   // ------------------------------------------------------------ settings

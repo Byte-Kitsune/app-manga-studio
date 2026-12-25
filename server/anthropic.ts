@@ -1,5 +1,5 @@
 import Anthropic from '@anthropic-ai/sdk';
-import type { Effort } from '../src/lib/llmTypes.ts';
+import type { Effort, LlmImage } from '../src/lib/llmTypes.ts';
 import { HttpError } from './errors.ts';
 
 /** List prices in USD per 1M tokens (input, output). Unknown models are booked at 0. */
@@ -27,10 +27,20 @@ function client(apiKey: string): Anthropic {
 export interface AnthropicRequest {
   system: string;
   prompt: string;
+  image?: LlmImage;
   model: string;
   maxTokens?: number;
   effort?: Effort;
   apiKey: string | undefined;
+}
+
+function userContent(req: AnthropicRequest): string | Anthropic.Beta.BetaContentBlockParam[] {
+  if (!req.image) return req.prompt;
+  const media_type = req.image.mediaType as Anthropic.Beta.BetaBase64ImageSource['media_type'];
+  return [
+    { type: 'image', source: { type: 'base64', media_type, data: req.image.data } },
+    { type: 'text', text: req.prompt },
+  ];
 }
 
 export async function runAnthropic(req: AnthropicRequest): Promise<{ text: string; cost: number; model: string }> {
@@ -47,7 +57,7 @@ export async function runAnthropic(req: AnthropicRequest): Promise<{ text: strin
       model,
       max_tokens: req.maxTokens ?? 16000,
       system: req.system,
-      messages: [{ role: 'user', content: req.prompt }],
+      messages: [{ role: 'user', content: userContent(req) }],
       ...(req.effort ? { output_config: { effort: req.effort } } : {}),
       ...(withFallback ? { betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default' as const } : {}),
     });

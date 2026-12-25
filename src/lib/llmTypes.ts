@@ -15,6 +15,14 @@ export interface LlmRequest {
   maxTokens?: number;
   /** Only used by the `fal` backend (Claude models no longer accept sampling parameters). */
   temperature?: number;
+  /** Picture for the model to look at (server-side only; ignored by the `fal` backend). */
+  image?: LlmImage;
+}
+
+export interface LlmImage {
+  mediaType: string;
+  /** Base64. */
+  data: string;
 }
 
 export interface LlmResponse {
@@ -27,7 +35,7 @@ export interface LlmResponse {
 }
 
 export interface BackendStatus {
-  claudeCli: { available: boolean; version?: string; error?: string };
+  claudeCli: { available: boolean; version?: string; /** Unknown if the CLI does not say. */ loggedIn?: boolean; error?: string };
 }
 
 // ---------------------------------------------------------------- project sync
@@ -82,6 +90,8 @@ export type GenerateRequest = GenerateTarget & {
   refineInstruction?: string;
   /** Panels only: make a cheap rough layout sketch instead of the real image. */
   sketch?: boolean;
+  /** Overrides `settings.promptRewrite`: let the story AI turn the texts into picture descriptions first. */
+  rewrite?: boolean;
   /** Overrides `settings.imageBackend` for this request. */
   backend?: ImageBackend;
   /** UI locale for image notes and cost labels. */
@@ -103,4 +113,6 @@ export interface GenerateResponse {
   images: ImageRef[];
   cost: number;
   revision: number;
+  /** The images were made, but something needs attention (e.g. texts could not be rewritten). */
+  warning?: string;
 }

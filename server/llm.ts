@@ -13,6 +13,7 @@ export async function runLlm(req: LlmRequest): Promise<LlmResponse> {
       const r = await runAnthropic({
         system: req.system,
         prompt: req.prompt,
+        image: req.image,
         model: s.anthropicModel,
         maxTokens,
         effort: s.llmEffort,
@@ -24,6 +25,7 @@ export async function runLlm(req: LlmRequest): Promise<LlmResponse> {
       const r = await runClaudeCli({
         system: req.system,
         prompt: req.prompt,
+        image: req.image,
         model: s.claudeCliModel,
         effort: s.llmEffort,
         timeoutMs: s.llmTimeoutSec * 1000,

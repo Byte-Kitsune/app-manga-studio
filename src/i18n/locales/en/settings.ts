@@ -38,6 +38,7 @@ export const settings = {
     checking: 'Checking backend…',
     unreachable: 'No backend reachable. The Claude backends need "npm run dev" or Docker (not the static build).',
     cliFound: 'Claude CLI found ({version}). Log in via "claude" or CLAUDE_CODE_OAUTH_TOKEN.',
+    cliLoggedOut: 'Claude CLI found, but not logged in. Run “claude auth login” (Docker: “docker compose exec app claude auth login”).',
     cliMissing: 'Claude CLI not available: {error}',
     unknown: 'unknown',
     apiReady: 'Backend reachable, an Anthropic API key is set.',
@@ -47,6 +48,9 @@ export const settings = {
 
   images: {
     title: 'Image models',
+    promptRewrite: 'Let the story AI rewrite my texts before every image',
+    promptRewriteHint:
+      'Write in any language and simply say what bothers you. The story AI turns it into an exact English picture description; for “Refine” it also looks at the current image. Your own texts stay unchanged. Takes a few seconds more per job.',
     textToImage: 'Image without references',
     edit: 'Image with references (edit)',
     endpointHint:

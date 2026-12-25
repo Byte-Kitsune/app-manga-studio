@@ -2,7 +2,7 @@ import { spawn } from 'node:child_process';
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import type { BackendStatus, Effort } from '../src/lib/llmTypes.ts';
+import type { BackendStatus, Effort, LlmImage } from '../src/lib/llmTypes.ts';
 import { HttpError } from './errors.ts';
 
 const CLAUDE_BIN = process.env.CLAUDE_BIN || 'claude';
@@ -67,9 +67,24 @@ function exec(args: string[], opts: { cwd?: string; stdin?: string; timeoutMs: n
 export interface ClaudeCliRequest {
   system: string;
   prompt: string;
+  image?: LlmImage;
   model?: string;
   effort?: Effort;
   timeoutMs?: number;
+}
+
+function imageMessage(prompt: string, image: LlmImage): string {
+  const content = [
+    { type: 'image', source: { type: 'base64', media_type: image.mediaType, data: image.data } },
+    { type: 'text', text: prompt },
+  ];
+  return `${JSON.stringify({ type: 'user', message: { role: 'user', content } })}\n`;
+}
+
+/** The `result` event at the end of stream-json output (same fields as the plain JSON output). */
+function lastResult(stdout: string): CliResult | undefined {
+  const line = stdout.trim().split('\n').reverse().find((l) => l.includes('"type":"result"'));
+  return line ? (JSON.parse(line) as CliResult) : undefined;
 }
 
 export async function runClaudeCli(req: ClaudeCliRequest): Promise<{ text: string; cost: number; model?: string }> {
@@ -80,7 +95,8 @@ export async function runClaudeCli(req: ClaudeCliRequest): Promise<{ text: strin
     await writeFile(systemFile, req.system, 'utf8');
     const args = [
       '-p',
-      '--output-format', 'json',
+      // Images only fit into a stream-json message; that mode also needs stream-json output.
+      ...(req.image ? ['--input-format', 'stream-json', '--output-format', 'stream-json', '--verbose'] : ['--output-format', 'json']),
       '--system-prompt-file', systemFile,
       // Text generation only: no tools, no plugins/hooks/MCP/CLAUDE.md, no saved session.
       '--tools', '',
@@ -94,11 +110,11 @@ export async function runClaudeCli(req: ClaudeCliRequest): Promise<{ text: strin
 
     const timeoutMs = Math.max(30_000, Math.min(req.timeoutMs ?? DEFAULT_TIMEOUT_MS, 60 * 60_000));
     // Prompt via stdin – with the story bible and chapters it quickly gets too long for an argument.
-    const { code, stdout, stderr } = await exec(args, { cwd: dir, stdin: req.prompt, timeoutMs });
+    const { code, stdout, stderr } = await exec(args, { cwd: dir, stdin: req.image ? imageMessage(req.prompt, req.image) : req.prompt, timeoutMs });
 
     let out: CliResult | undefined;
     try {
-      out = JSON.parse(stdout) as CliResult;
+      out = req.image ? lastResult(stdout) : (JSON.parse(stdout) as CliResult);
     } catch {
       /* handled below */
     }
@@ -119,13 +135,22 @@ export async function runClaudeCli(req: ClaudeCliRequest): Promise<{ text: strin
 
 let statusCache: { at: number; value: BackendStatus['claudeCli'] } | undefined;
 
-/** Checks whether the CLI can be run (result cached for 30 s). Does not check whether it is logged in. */
+async function isLoggedIn(): Promise<boolean | undefined> {
+  try {
+    const { stdout } = await exec(['auth', 'status'], { timeoutMs: 15_000 });
+    return (JSON.parse(stdout) as { loggedIn?: boolean }).loggedIn;
+  } catch {
+    return undefined; // older CLI without `auth status`
+  }
+}
+
+/** Checks whether the CLI can be run and is logged in (result cached for 30 s). */
 export async function claudeCliStatus(): Promise<BackendStatus['claudeCli']> {
   if (statusCache && Date.now() - statusCache.at < 30_000) return statusCache.value;
   let value: BackendStatus['claudeCli'];
   try {
     const { code, stdout, stderr } = await exec(['--version'], { timeoutMs: 15_000 });
-    value = code === 0 ? { available: true, version: stdout.trim() } : { available: false, error: (stderr || stdout).trim() };
+    value = code === 0 ? { available: true, version: stdout.trim(), loggedIn: await isLoggedIn() } : { available: false, error: (stderr || stdout).trim() };
   } catch (e) {
     value = { available: false, error: e instanceof Error ? e.message : String(e) };
   }

@@ -14,6 +14,14 @@ export const common: Messages['common'] = {
   undo: '↶ Rückgängig',
   undoTitle: 'Rückgängig (Strg+Z)',
   costTotalTitle: 'Geschätzte Kosten bisher',
+  reader: {
+    open: '📖 Lesen',
+    openTitle: 'Fertige Kapitel im Endlos-Scroll lesen',
+    close: '✕ Schließen',
+    chapter: 'Kapitel {n}',
+    empty: 'Noch kein fertiges Kapitel. Ein Kapitel erscheint hier, sobald jedes Panel ein Bild hat.',
+    end: 'Fortsetzung folgt …',
+  },
   gallery: {
     generate: 'Generieren',
     upload: 'Bild hochladen',

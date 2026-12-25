@@ -270,6 +270,8 @@ export interface GenerationSettings {
   comfyClip: string;
   comfyVae: string;
   comfySteps: number;
+  /** Story AI turns the user's texts into concrete English picture descriptions before every image. */
+  promptRewrite: boolean;
 }
 
 export type ImageBackend = 'fal' | 'comfyui';
@@ -301,6 +303,7 @@ export const DEFAULT_GENERATION_SETTINGS: GenerationSettings = {
   comfyClip: 'qwen3vl_4b_int8_convrot.safetensors',
   comfyVae: 'flux2-vae.safetensors',
   comfySteps: 16,
+  promptRewrite: true,
 };
 
 export const DEFAULT_SETTINGS: Settings = { ...DEFAULT_UI_SETTINGS, ...DEFAULT_GENERATION_SETTINGS };

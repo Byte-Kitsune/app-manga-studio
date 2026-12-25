@@ -29,5 +29,8 @@ export const lib = {
     panelNote: 'Page {page}, panel {panel}',
     sketchNote: 'Sketch – page {page}, panel {panel}',
     refinedNote: 'Refined: {instruction}',
+    rewriteCost: 'Image text rewritten',
+    rewriteFailed: 'The story AI could not rewrite your text, so the image was made from your original wording: {error}',
+    notRewritten: 'original wording (story AI not available)',
   },
 };

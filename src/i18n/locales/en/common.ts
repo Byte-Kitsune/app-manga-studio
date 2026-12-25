@@ -12,6 +12,14 @@ export const common = {
   undo: '↶ Undo',
   undoTitle: 'Undo (Ctrl+Z)',
   costTotalTitle: 'Estimated costs so far',
+  reader: {
+    open: '📖 Read',
+    openTitle: 'Read the finished chapters in one endless scroll',
+    close: '✕ Close',
+    chapter: 'Chapter {n}',
+    empty: 'No finished chapter yet. A chapter appears here once every panel has an image.',
+    end: 'To be continued …',
+  },
   gallery: {
     generate: 'Generate',
     upload: 'Upload image',

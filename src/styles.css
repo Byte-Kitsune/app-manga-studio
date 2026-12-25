@@ -267,3 +267,16 @@ nav { display: flex; gap: 2px; }
 /* Keep the "on" state while hovering (the generic button hover would win otherwise). */
 .vtab.on:hover:not(:disabled), .chip.on:hover:not(:disabled) { background: var(--accent-hover); border-color: var(--accent-hover); color: var(--on-accent); }
 button.ghost.active { color: var(--accent); border-color: var(--accent); }
+
+/* Reading mode */
+.reader { position: fixed; inset: 0; overflow-y: auto; background: #07070A; overflow-anchor: none; }
+.reader-bar { position: sticky; top: 0; z-index: 2; display: flex; gap: 10px; align-items: center; justify-content: space-between; max-width: 800px; margin: 0 auto; padding: 8px 12px; background: color-mix(in srgb, var(--bg) 88%, transparent); transition: transform 0.2s; }
+.reader-bar.hidden:not(:focus-within) { transform: translateY(-100%); }
+.reader-bar select { width: auto; max-width: 60%; }
+.reader-strip { max-width: 800px; margin: 0 auto; background: #fff; }
+.reader-title { padding: 72px 20px 40px; text-align: center; color: #15161B; }
+.reader-title span { display: block; font-size: 13px; letter-spacing: 0.12em; text-transform: uppercase; color: #6B7280; }
+.reader-title h2 { margin: 6px 0 0; font-size: 30px; }
+.reader-section { position: relative; width: 100%; }
+.reader-section canvas { display: block; width: 100%; height: 100%; }
+.reader-end { padding: 60px 20px 90px; text-align: center; color: #6B7280; }

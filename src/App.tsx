@@ -4,6 +4,7 @@ import { StoryView } from './views/Story';
 import { CharactersView } from './views/Characters';
 import { WorldView } from './views/World';
 import { SettingsView } from './views/Settings';
+import { Reader } from './views/Reader';
 import { ChapterEditor } from './views/chapter/ChapterEditor';
 import { t } from './i18n';
 
@@ -13,6 +14,7 @@ export function App() {
   const { project, secrets, jobs, toasts, undo, canUndo } = useStore();
   const [tab, setTab] = useState<Tab>(secrets.falKey.set ? 'story' : 'settings');
   const [chapterId, setChapterId] = useState<string | null>(project.chapters[0]?.id ?? null);
+  const [reading, setReading] = useState(false);
   const total = project.costs.reduce((n, c) => n + c.usd, 0);
 
   useEffect(() => {
@@ -39,6 +41,8 @@ export function App() {
     ['chapter', t('common.tabs.chapter')],
     ['settings', t('common.tabs.settings')],
   ];
+
+  if (reading) return <Reader onClose={() => setReading(false)} />;
 
   return (
     <div className="app">
@@ -78,6 +82,9 @@ export function App() {
             ))}
           </div>
         )}
+        <button className="ghost" onClick={() => setReading(true)} title={t('common.reader.openTitle')}>
+          {t('common.reader.open')}
+        </button>
         <button className="ghost" disabled={!canUndo} onClick={undo} title={t('common.undoTitle')}>
           {t('common.undo')}
         </button>

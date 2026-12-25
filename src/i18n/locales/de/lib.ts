@@ -31,5 +31,8 @@ export const lib: Messages['lib'] = {
     panelNote: 'Seite {page}, Panel {panel}',
     sketchNote: 'Skizze – Seite {page}, Panel {panel}',
     refinedNote: 'Nachgebessert: {instruction}',
+    rewriteCost: 'Bildtext umgeschrieben',
+    rewriteFailed: 'Die Story-KI konnte deinen Text nicht umschreiben, das Bild entstand aus deinem Originaltext: {error}',
+    notRewritten: 'Originaltext (Story-KI nicht erreichbar)',
   },
 };

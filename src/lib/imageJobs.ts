@@ -8,6 +8,7 @@ import { stripOf } from './strip';
 import {
   characterSheetPrompt,
   kleinPanelPrompt,
+  kleinSheetPrompt,
   kleinWorldPrompt,
   kleinRefTags,
   panelPrompt,
@@ -132,7 +133,7 @@ function panelAspect(p: Project, ch: Chapter, pageIndex: number, panelIndex: num
   return r ? nearestAspect(r.w, r.h) : '1:1';
 }
 
-function panelJob(p: Project, chapterId: string, panelId: string, refine: string | undefined, flavor: PromptFlavor): ImageJob {
+function panelJob(p: Project, chapterId: string, panelId: string, refine: string | undefined, flavor: PromptFlavor, shownRefine = refine): ImageJob {
   const found = findPanel(p, chapterId, panelId);
   if (!found) throw new Error(t('lib.panelGen.panelNotFound'));
   const { ch, pageIndex, panelIndex, panel } = found;
@@ -146,7 +147,7 @@ function panelJob(p: Project, chapterId: string, panelId: string, refine: string
       prompt: panelRefinePrompt(p, refine, info),
       references: [current, ...refs],
       aspectRatio,
-      note: t('lib.panelGen.refinedNote', { instruction: refine }),
+      note: t('lib.panelGen.refinedNote', { instruction: shownRefine! }),
       costLabel: t('chapter.inspector.refineCost'),
     };
   }
@@ -165,7 +166,7 @@ function panelJob(p: Project, chapterId: string, panelId: string, refine: string
   };
 }
 
-function characterJob(p: Project, characterId: string, variantId?: string, refine?: string): ImageJob {
+function characterJob(p: Project, characterId: string, variantId: string | undefined, refine: string | undefined, flavor: PromptFlavor, shownRefine = refine): ImageJob {
   const c = p.characters.find((x) => x.id === characterId);
   if (!c) throw new Error(t('lib.panelGen.characterNotFound'));
   const v = variantId ? c.variants.find((x) => x.id === variantId) : undefined;
@@ -181,7 +182,7 @@ function characterJob(p: Project, characterId: string, variantId?: string, refin
       prompt: sheetRefinePrompt(p, refine),
       references: [canonical],
       aspectRatio: '16:9',
-      note: t('characters.notes.refined', { instruction: refine }),
+      note: t('characters.notes.refined', { instruction: shownRefine! }),
       costLabel: t('characters.refine.cost', { name: label }),
     };
   }
@@ -189,9 +190,9 @@ function characterJob(p: Project, characterId: string, variantId?: string, refin
   // A variant is drawn from the base sheet so the character stays recognisable.
   const base = v ? c.sheets.find((s) => s.id === c.canonicalSheetId) : undefined;
   const refs: ImageRef[] = base ? [base] : [];
-  const style = appendStyle(p, refs, 0);
+  const style = flavor === 'klein' ? null : appendStyle(p, refs, 0);
   return {
-    prompt: characterSheetPrompt(p, c, look, base ? 1 : null, style),
+    prompt: flavor === 'klein' ? kleinSheetPrompt(p, c, look, base ? 1 : null) : characterSheetPrompt(p, c, look, base ? 1 : null, style),
     references: refs,
     aspectRatio: '16:9',
     note: v ? t('characters.notes.newVariantSheet', { variant: v.name }) : t('characters.notes.newSheet'),
@@ -254,15 +255,18 @@ export function attachSketch(d: Project, chapterId: string, panelId: string, ima
   return true;
 }
 
-/** `flavor` 'klein': prompt for FLUX 3 Klein (local ComfyUI) – own panel prompt, `<ref_image_N>` tags elsewhere. */
-export function buildImageJob(p: Project, target: GenerateTarget, refine?: string, flavor: PromptFlavor = 'nano'): ImageJob {
+/**
+ * `flavor` 'klein': prompt for FLUX 3 Klein (local ComfyUI) – own panel prompt, `<ref_image_N>` tags elsewhere.
+ * `shownRefine`: the user's own wording for the image note when `refine` was rewritten.
+ */
+export function buildImageJob(p: Project, target: GenerateTarget, refine?: string, flavor: PromptFlavor = 'nano', shownRefine = refine): ImageJob {
   switch (target.kind) {
     case 'character':
-      return retag(characterJob(p, target.characterId, target.variantId, refine), flavor);
+      return retag(characterJob(p, target.characterId, target.variantId, refine, flavor, shownRefine), flavor);
     case 'world':
       return worldJob(p, target.worldId, target.variantId, flavor);
     case 'panel': {
-      const job = panelJob(p, target.chapterId, target.panelId, refine, flavor);
+      const job = panelJob(p, target.chapterId, target.panelId, refine, flavor, shownRefine);
       // A new panel image already has its Klein prompt; refine prompts still need the tags.
       return refine ? retag(job, flavor) : job;
     }

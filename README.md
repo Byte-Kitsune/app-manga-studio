@@ -104,6 +104,14 @@ Costs are tracked per project (top right). Images are estimated from the price p
 5. **Chapter editor** – click a panel to open the inspector: edit content, generate 1–4 image variants with all references, refine, pick a variant. Drag speech bubbles on the page. **Check impact** compares the chapter with the last sync and proposes follow-up changes. Panels whose content changed after their image was generated get an orange corner.
 6. **Export** – a single page as PNG or the whole chapter as ZIP (1200 × 1700 px).
 
+### Writing for the image model
+
+You can type descriptions and **Refine** wishes in any language and simply say what bothers you ("she smiles, that doesn't fit"). Before every image the story AI turns your text into an exact English picture description; for a refine it also looks at the current image. Your own texts stay unchanged. This takes a few seconds per job and can be turned off in **Settings → Image models**. If the story AI is not available, your original text is used and the image note says so.
+
+### Reading mode
+
+**📖 Read** in the top bar shows all finished chapters (every panel has an image) as one endless scroll without any editing tools. It remembers where you stopped; Esc closes it.
+
 ## Working with Claude Code (MCP)
 
 Manga Studio exposes an [MCP](https://modelcontextprotocol.io) endpoint at `/mcp`. Connect Claude Code once:

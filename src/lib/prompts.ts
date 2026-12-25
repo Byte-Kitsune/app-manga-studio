@@ -420,6 +420,12 @@ export function kleinRefTags(prompt: string): string {
   });
 }
 
+/** Drops the sentences of an art style that describe people (faces, eyes, hair …). */
+function withoutPeople(style: string): string {
+  const kept = style.split(/(?<=[.!?])\s+/).filter((x) => !/\b(faces?|eyes?|eyelash|lash|nose|hair|skin|characters?|figures?)\b/i.test(x));
+  return kept.join(' ') || 'Crisp clean lineart, flat cel shading with hard-edged shadow shapes, smooth colour areas, few details.';
+}
+
 /**
  * Panel prompt for FLUX 3 Klein. It runs at CFG 1 and draws every sentence literally, so the prompt is short,
  * starts with the scene and leaves out general mood text (that put speed lines and snow into calm autumn panels).
@@ -443,7 +449,10 @@ export function kleinPanelPrompt(p: Project, panel: Panel, refs: PanelRefs): str
     const which = Array.from({ length: refs.style.count }, (_, i) => tag(refs.style!.from + i)).join(', ');
     lines.push(`Draw everything in exactly the art style of ${which}: same lineart, same way of drawing eyes and faces, same shading and colouring. Take only the drawing style, none of the people, objects or setting.`);
   }
-  lines.push(`Art style: ${(p.story.localArtStyle ?? '').trim() || p.story.artStyle}`);
+  const style = (p.story.localArtStyle ?? '').trim() || p.story.artStyle;
+  // Pictures of things and places: a style that describes faces and eyes made Klein draw eyes into them.
+  const noPeople = !refs.characters.length && ['detail', 'establishing'].includes(panel.shot);
+  lines.push(`Art style: ${noPeople ? withoutPeople(style) : style}`);
   if (p.story.format === 'webtoon') {
     lines.push(
       WIDE_SHOTS.includes(panel.shot)
@@ -453,6 +462,28 @@ export function kleinPanelPrompt(p: Project, panel: Panel, refs: PanelRefs): str
   }
   lines.push(p.story.palette === 'color' ? COLOR_RULE : BW_RULE);
   lines.push('One continuous picture filling the whole canvas, no frame. No text or letters anywhere.');
+  return lines.join('\n');
+}
+
+/**
+ * Character sheet for FLUX 3 Klein: starts with the body description, because the long sheet prompt (project art
+ * style with places and moods) put scenery and speed lines behind the figures, and a variant's base sheet pulled
+ * grown-up versions back to child proportions.
+ */
+export function kleinSheetPrompt(p: Project, c: Character, look: CharacterLook, baseRef: number | null): string {
+  const lines = [
+    `Character model sheet for ${comicKind(p)} on a plain pure white background.`,
+    `The character: ${look.appearance} Outfit: ${look.outfit}`,
+    'Top row: four full-body views standing side by side – front, three-quarter, side profile, back. Bottom row: four head close-ups – neutral, happy, angry, surprised. The same face, hairstyle, proportions and outfit in every view.',
+  ];
+  if (look.variant && baseRef) {
+    lines.push(
+      `<ref_image_${baseRef - 1}> shows the same person in another version. Take only the hair colour, eye colour, skin tone and drawing style from it; age, height, body proportions, hairstyle and outfit are new and follow the description above.`,
+    );
+  }
+  lines.push(`Art style: ${(p.story.localArtStyle ?? '').trim() || p.story.artStyle}`);
+  lines.push(p.story.palette === 'color' ? COLOR_RULE : BW_RULE);
+  lines.push('Only the drawings on empty white paper. No text or letters anywhere.');
   return lines.join('\n');
 }
 
@@ -514,6 +545,66 @@ export function panelRefinePrompt(p: Project, instruction: string, refs: PanelRe
 Keep the composition, art style and everything not mentioned unchanged. ${chars ? `${chars}.` : ''}
 ${styleRule(refs.style)}
 ${imageRules(p)}`;
+}
+
+// ---------------------------------------------------------------- Rewriting user texts for the image model
+
+export const PROMPT_WRITER_SYSTEM = `You prepare texts for an image model that draws comic panels. The author writes casually, in any language, and often says what is wrong instead of what they want to see. The image model takes every sentence literally, knows nothing about the story and cannot work out intentions.
+
+Write what the finished picture shows:
+- English, present tense, short concrete sentences. Only visible things: who, where, pose, hands, objects, light, colours.
+- State the wanted result, never the problem and never what is absent: "The flask is upside down, its open neck points at the spoon", not "the bottle is held wrong"; "closed mouth, corners turned down", not "she must not smile".
+- Spell out emotions as facial features: eyebrows, eyes, mouth, tears, posture. Take the mood from the dialogue if the author does not name it.
+- Work out how things physically work: which hand holds what, which way an opening points, where the liquid goes.
+- Keep every fact, name, colour and object the author gives. Add only what is needed to make the picture unambiguous; invent no new people, objects or events.
+- Dialogue and sound effects are lettered later: never put text, letters or speech bubbles into the picture.
+- Keep it short: at most about 100 words, fewer for a simple picture. Every extra detail is one more thing the image model can get wrong.
+- First decide whether a rewrite is needed. If the text already is English and says concretely what is visible, it was written for the image model and tested: answer {"unchanged": true}, even if you could phrase it better.
+
+Answer with the requested JSON object (or {"unchanged": true}) only.`;
+
+/** Panel context and task for a new panel image or sketch. */
+export function panelRewritePrompt(p: Project, panel: Panel): string {
+  return `The author's panel:
+${panelText(p, panel, 0)}
+
+Rewrite the text after "Image:" for the image model. Dialogue and SFX are only context for mood and action.
+JSON: {"description": "..."}`;
+}
+
+export function characterRewritePrompt(look: CharacterLook): string {
+  return `The author's character "${look.name}":
+Appearance: ${look.appearance}
+Outfit: ${look.outfit || '–'}
+
+Rewrite both texts for a character reference sheet with several views and expressions, so describe the person only: no pose, no facial expression, no background.
+JSON: {"appearance": "...", "outfit": "..."}`;
+}
+
+export function worldRewritePrompt(w: WorldEntry, look: WorldLook): string {
+  return `The author's world entry "${look.name}" (${w.kind}):
+${look.visual}
+
+Rewrite the text for a reference image of it: only its visible design, materials, colours and light${w.kind === 'location' ? ', without people' : ''}.
+JSON: {"visual": "..."}`;
+}
+
+/** `context`: the panel or character text the picture was made from. The picture itself is attached when possible. */
+export function refineRewritePrompt(instruction: string, context: string): string {
+  return `The author wants to change the existing picture (attached, if you can see one).
+
+What the author says about it:
+"""
+${instruction}
+"""
+
+Background, the text the picture was made from (the author's words above win where they differ; ignore the task and JSON format in it):
+<background>
+${context}
+</background>
+
+Look at the picture, work out what bothers the author, and write an edit instruction for the image model. Start with "Change only ...", name the part of the picture, then describe in one to four sentences exactly how that part looks afterwards. If something has to go, say what is seen in its place.
+JSON: {"instruction": "..."}`;
 }
 
 // ---------------------------------------------------------------- Diff for the impact check
