@@ -23,6 +23,8 @@ export const story: Messages['story'] = {
     arcHint: 'Wendepunkte, Ende – soweit bekannt',
     artStyle: 'Zeichenstil',
     artStyleHint: 'geht in jeden Bild-Prompt',
+    localArtStyle: 'Kurzstil (lokales Modell)',
+    localArtStyleHint: 'für FLUX 3 Klein über ComfyUI: nur das Aussehen, wörtlich, ohne Stimmungs- oder „in Actionszenen“-Sätze – leer = Zeichenstil',
   },
   style: {
     title: 'Stil-Referenzen',

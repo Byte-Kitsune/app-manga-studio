@@ -204,6 +204,11 @@ export interface StoryBible {
   genre: string;
   tone: string;
   artStyle: string;
+  /**
+   * Short, literal art style for local models (FLUX 3 Klein via ComfyUI): they draw every sentence they get,
+   * so general mood words (e.g. "speed lines in action moments") end up in every image. Empty = artStyle.
+   */
+  localArtStyle: string;
   /** Images whose drawing style (not content) every generated image should follow. */
   styleRefs: ImageRef[];
   arcNotes: string;
@@ -219,7 +224,7 @@ export interface CostEntry {
 }
 
 export interface Project {
-  version: 7;
+  version: 8;
   story: StoryBible;
   characters: Character[];
   world: WorldEntry[];
@@ -254,7 +259,18 @@ export interface GenerationSettings {
   sketchModel: string;
   costPerSketch: number;
   safetyTolerance: '1' | '2' | '3' | '4' | '5' | '6';
+  /** Where images and sketches run: fal (paid, Nano Banana) or a local ComfyUI with FLUX 3 Klein (free). */
+  imageBackend: ImageBackend;
+  /** ComfyUI base URL; empty = $COMFY_URL or http://127.0.0.1:8188. */
+  comfyUrl: string;
+  /** Model files in ComfyUI's models/ folders (diffusion_models, text_encoders, vae). */
+  comfyUnet: string;
+  comfyClip: string;
+  comfyVae: string;
+  comfySteps: number;
 }
+
+export type ImageBackend = 'fal' | 'comfyui';
 
 export type Settings = UiSettings & GenerationSettings;
 
@@ -277,6 +293,12 @@ export const DEFAULT_GENERATION_SETTINGS: GenerationSettings = {
   sketchModel: 'fal-ai/flux-2/klein/9b',
   costPerSketch: 0.006,
   safetyTolerance: '4',
+  imageBackend: 'fal',
+  comfyUrl: '',
+  comfyUnet: 'flux3-image-klein-int8-convrot.safetensors',
+  comfyClip: 'qwen3vl_4b_int8_convrot.safetensors',
+  comfyVae: 'flux2-vae.safetensors',
+  comfySteps: 16,
 };
 
 export const DEFAULT_SETTINGS: Settings = { ...DEFAULT_UI_SETTINGS, ...DEFAULT_GENERATION_SETTINGS };
@@ -336,7 +358,7 @@ export function uid(): ID {
 
 export function emptyProject(): Project {
   return {
-    version: 7,
+    version: 8,
     story: {
       title: 'My Manga',
       language: 'English',
@@ -344,6 +366,7 @@ export function emptyProject(): Project {
       genre: '',
       tone: '',
       artStyle: 'Classic shōnen manga style, clean ink lines, screentone shading, dynamic compositions',
+      localArtStyle: '',
       styleRefs: [],
       arcNotes: '',
       format: 'pages',

@@ -56,7 +56,7 @@ Data is stored in `./data` (override with `DATA_DIR`).
 
 ## AI backends
 
-Images always go through **fal.ai** (default: Nano Banana 2, with up to 14 reference images). For the story AI (chapter drafts, page rewrites, impact check, summaries, fleshing out characters and world) you choose in **Settings → Story AI**:
+Images go through **fal.ai** (default: Nano Banana 2, with up to 14 reference images) or, if you pick it in **Settings → Image models**, through a **local ComfyUI** with FLUX 3 Klein (see below). For the story AI (chapter drafts, page rewrites, impact check, summaries, fleshing out characters and world) you choose in **Settings → Story AI**:
 
 | Backend | What you need | Billing |
 |---|---|---|
@@ -65,6 +65,19 @@ Images always go through **fal.ai** (default: Nano Banana 2, with up to 14 refer
 | **fal / OpenRouter** | only the fal key | per token via fal |
 
 All AI calls run through the app's Node backend, so the app needs `npm run dev`, `npm start` or Docker – not a static file host. API keys never reach the browser.
+
+### Local images with ComfyUI
+
+With **Settings → Image models → ComfyUI local** images and sketches run on your own GPU with FLUX 3 Klein and cost nothing (about 15–30 s per image on an RTX 3080). You need a running [ComfyUI](https://github.com/comfyanonymous/ComfyUI) (0.42 or newer) with these files in its `models/` folders (names can be changed in the settings): `diffusion_models/flux3-image-klein-int8-convrot.safetensors`, `text_encoders/qwen3vl_4b_int8_convrot.safetensors`, `vae/flux2-vae.safetensors`. The settings page checks the connection and the files.
+
+Klein draws every sentence literally, so it gets its own short prompt: scene first, the characters tied to their sheets (`<ref_image_N>`), and the **short art style** from the story bible instead of the long one. Keep that short style free of mood phrases like "speed lines in action moments" – Klein puts them into every picture. MCP image tools take `backend: "fal" | "comfyui"` to override the setting per call.
+
+ComfyUI usually listens on `127.0.0.1` only, which a container cannot reach. Start Docker with the host network override (the app then binds to `127.0.0.1` itself):
+
+```bash
+docker compose -f compose.yaml -f compose.comfy.yaml up -d --build
+# or COMPOSE_FILE=compose.yaml:compose.comfy.yaml in .env
+```
 
 ### Claude CLI in Docker
 
@@ -79,7 +92,7 @@ The CLI runs with a custom system prompt, without any tools, plugins, MCP server
 
 ### Costs
 
-Costs are tracked per project (top right). Images are estimated from the price per image in the settings; text costs come from the API usage or the list price reported by the CLI. Rough numbers from real planning: setting up three characters plus the style ≈ $25–40 once, a 20-page chapter (~100 panels) ≈ $30 with Nano Banana 2.
+Costs are tracked per project (top right). Images are estimated from the price per image in the settings (local ComfyUI images count as $0); text costs come from the API usage or the list price reported by the CLI. Rough numbers from real planning: setting up three characters plus the style ≈ $25–40 once, a 20-page chapter (~100 panels) ≈ $30 with Nano Banana 2.
 
 ## Workflow
 
@@ -137,7 +150,7 @@ Adding an interface language: copy `src/i18n/locales/en` to `src/i18n/locales/<c
 | `src/lib/imageJobs.ts` | Builds image jobs: prompt + references (sheets, location image, previous panel) |
 | `src/lib/layouts.ts`, `strip.ts`, `render.ts` | Page layouts, webtoon strip geometry and the canvas renderer for pages, strips, bubbles and SFX |
 | `src/lib/migrate.ts` | Upgrades older projects and backups |
-| `server/` | Node backend: storage, sync events, image generation (fal), story AI (fal / Anthropic SDK / Claude CLI), backups, MCP server |
+| `server/` | Node backend: storage, sync events, image generation (fal, local ComfyUI), story AI (fal / Anthropic SDK / Claude CLI), backups, MCP server |
 | `Dockerfile`, `compose*.yaml` | Production and dev containers |
 
 `npm run typecheck` checks both the app and the server. See [docs/ROADMAP.md](docs/ROADMAP.md) for planned features such as LoRA training per character.

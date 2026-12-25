@@ -7,6 +7,8 @@ import { nearestAspect, panelRects, resolveLayout } from './layouts';
 import { stripOf } from './strip';
 import {
   characterSheetPrompt,
+  kleinPanelPrompt,
+  kleinRefTags,
   panelPrompt,
   panelSketchPrompt,
   panelRefinePrompt,
@@ -15,6 +17,7 @@ import {
   WIDE_SHOTS,
   worldImagePrompt,
   type PanelRefs,
+  type PromptFlavor,
   type StyleRefs,
 } from './prompts';
 import { characterLook, worldLook } from './projectOps';
@@ -128,7 +131,7 @@ function panelAspect(p: Project, ch: Chapter, pageIndex: number, panelIndex: num
   return r ? nearestAspect(r.w, r.h) : '1:1';
 }
 
-function panelJob(p: Project, chapterId: string, panelId: string, refine?: string): ImageJob {
+function panelJob(p: Project, chapterId: string, panelId: string, refine: string | undefined, flavor: PromptFlavor): ImageJob {
   const found = findPanel(p, chapterId, panelId);
   if (!found) throw new Error(t('lib.panelGen.panelNotFound'));
   const { ch, pageIndex, panelIndex, panel } = found;
@@ -153,7 +156,7 @@ function panelJob(p: Project, chapterId: string, panelId: string, refine?: strin
   const { refs, info } = collectRefs(p, panel, 0, continuity);
   info.bubbleArea = bubbleArea(p, panel);
   return {
-    prompt: panelPrompt(p, panel, info),
+    prompt: flavor === 'klein' ? kleinPanelPrompt(p, panel, info) : panelPrompt(p, panel, info),
     references: refs,
     aspectRatio,
     note: t('lib.panelGen.panelNote', { page: pageIndex + 1, panel: panelIndex + 1 }),
@@ -249,15 +252,31 @@ export function attachSketch(d: Project, chapterId: string, panelId: string, ima
   return true;
 }
 
-export function buildImageJob(p: Project, target: GenerateTarget, refine?: string): ImageJob {
+/** `flavor` 'klein': prompt for FLUX 3 Klein (local ComfyUI) – own panel prompt, `<ref_image_N>` tags elsewhere. */
+export function buildImageJob(p: Project, target: GenerateTarget, refine?: string, flavor: PromptFlavor = 'nano'): ImageJob {
   switch (target.kind) {
     case 'character':
-      return characterJob(p, target.characterId, target.variantId, refine);
+      return retag(characterJob(p, target.characterId, target.variantId, refine), flavor);
     case 'world':
-      return worldJob(p, target.worldId, target.variantId);
-    case 'panel':
-      return panelJob(p, target.chapterId, target.panelId, refine);
+      return retag(worldJob(p, target.worldId, target.variantId), flavor);
+    case 'panel': {
+      const job = panelJob(p, target.chapterId, target.panelId, refine, flavor);
+      // A new panel image already has its Klein prompt; refine prompts still need the tags.
+      return refine ? retag(job, flavor) : job;
+    }
   }
+}
+
+function retag(job: ImageJob, flavor: PromptFlavor): ImageJob {
+  return flavor === 'klein' ? { ...job, prompt: kleinRefTags(job.prompt) } : job;
+}
+
+/** Pixel size of about one megapixel for an aspect ratio like "16:9" (multiples of 16, for local models). */
+export function megapixelSize(aspect: string): { width: number; height: number } {
+  const [w, h] = aspect.split(':').map(Number);
+  const ratio = w && h ? w / h : 1;
+  const snap = (v: number) => Math.max(256, Math.round(v / 16) * 16);
+  return { width: snap(1024 * Math.sqrt(ratio)), height: snap(1024 / Math.sqrt(ratio)) };
 }
 
 /** Adds freshly generated images to their target (newest first) and selects them where sensible. */

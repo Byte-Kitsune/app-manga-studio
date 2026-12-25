@@ -10,6 +10,7 @@ import type {
 } from '../src/lib/llmTypes.ts';
 import { exportBackup, importBackup } from './backup.ts';
 import { claudeCliStatus } from './claudeCli.ts';
+import { comfyStatus } from './comfy.ts';
 import { HttpError } from './errors.ts';
 import { generateImages } from './generate.ts';
 import { runLlm } from './llm.ts';
@@ -136,6 +137,7 @@ export async function apiMiddleware(req: IncomingMessage, res: ServerResponse, n
       const status: BackendStatus = { claudeCli: await claudeCliStatus() };
       return send(res, 200, status);
     }
+    if (path === '/api/comfy/status' && method === 'GET') return send(res, 200, await comfyStatus(await getSettings()));
     if (path === '/api/settings') {
       if (method === 'GET') return send(res, 200, await settingsResponse());
       if (method === 'PUT') {

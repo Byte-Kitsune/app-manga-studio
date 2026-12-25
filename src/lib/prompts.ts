@@ -407,6 +407,54 @@ ${styleRule(refs.style)}
 ${imageRules(p)}`;
 }
 
+/** How the image model wants its prompt: Nano Banana reads long briefs, FLUX 3 Klein (local) short literal ones. */
+export type PromptFlavor = 'nano' | 'klein';
+
+/** FLUX 3 Klein names its references `<ref_image_0>`, `<ref_image_1>`, … instead of "reference image 1". */
+export function kleinRefTags(prompt: string): string {
+  return prompt.replace(/\b(?:reference )?images? (\d+)(?:\s*[–-]\s*(\d+))?\b/gi, (_m, a: string, b?: string) => {
+    const from = Number(a);
+    const to = b ? Number(b) : from;
+    return Array.from({ length: Math.max(1, to - from + 1) }, (_, i) => `<ref_image_${from + i - 1}>`).join(', ');
+  });
+}
+
+/**
+ * Panel prompt for FLUX 3 Klein. It runs at CFG 1 and draws every sentence literally, so the prompt is short,
+ * starts with the scene and leaves out general mood text (that put speed lines and snow into calm autumn panels).
+ */
+export function kleinPanelPrompt(p: Project, panel: Panel, refs: PanelRefs): string {
+  const tag = (n: number) => `<ref_image_${n - 1}>`;
+  const shot = SHOTS.find((s) => s.id === panel.shot)?.en ?? panel.shot;
+  const lines = [`A single panel of ${comicKind(p)}. Camera: ${shot}.`, panel.description.trim()];
+  for (const { c, look, refIndex } of refs.characters) {
+    lines.push(
+      refIndex
+        ? `${c.name} is exactly the character from ${tag(refIndex)}: same face, eyes, hair, proportions and outfit. ${look.appearance}`
+        : `${c.name}: ${look.appearance}. Outfit: ${look.outfit}.`,
+    );
+  }
+  for (const { look, refIndex } of refs.world) {
+    lines.push(refIndex ? `${look.name} looks exactly like in ${tag(refIndex)}.` : `${look.name}: ${look.visual}`);
+  }
+  if (refs.continuityIndex) lines.push(`Keep the lighting and colour mood of ${tag(refs.continuityIndex)}, but use a new composition and a new background.`);
+  if (refs.style?.count) {
+    const which = Array.from({ length: refs.style.count }, (_, i) => tag(refs.style!.from + i)).join(', ');
+    lines.push(`Draw everything in exactly the art style of ${which}: same lineart, same way of drawing eyes and faces, same shading and colouring. Take only the drawing style, none of the people, objects or setting.`);
+  }
+  lines.push(`Art style: ${(p.story.localArtStyle ?? '').trim() || p.story.artStyle}`);
+  if (p.story.format === 'webtoon') {
+    lines.push(
+      WIDE_SHOTS.includes(panel.shot)
+        ? 'Background: simplified anime background painting with a few large clear shapes and smooth colour areas.'
+        : 'Background: simple and softly painted – a smooth colour gradient with two or three soft light shapes in the colours of the place, nothing else.',
+    );
+  }
+  lines.push(p.story.palette === 'color' ? COLOR_RULE : BW_RULE);
+  lines.push('One continuous picture filling the whole canvas, no frame. No text or letters anywhere.');
+  return lines.join('\n');
+}
+
 /**
  * Rough pencil layout sketch for a panel (cheap text-to-image model, no references):
  * only composition, camera and poses matter, so characters are reduced to a short visual cue.

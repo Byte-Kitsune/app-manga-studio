@@ -1,0 +1,15 @@
+# Optional: lets the container reach a ComfyUI that runs on this machine (local FLUX 3 Klein images).
+# ComfyUI listens on 127.0.0.1 only, which a container on the Docker bridge cannot reach, so the app
+# shares the host network instead and binds to 127.0.0.1 itself (still not reachable from outside).
+#
+#   docker compose -f compose.yaml -f compose.comfy.yaml up -d --build
+#
+# or put COMPOSE_FILE=compose.yaml:compose.comfy.yaml into .env to make it the default.
+services:
+  app:
+    network_mode: host
+    ports: !reset []
+    environment:
+      PORT: "${MANGA_STUDIO_PORT:-5173}"
+      HOST: "127.0.0.1"
+      COMFY_URL: "${COMFY_URL:-http://127.0.0.1:8188}"

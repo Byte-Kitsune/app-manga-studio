@@ -3,14 +3,48 @@ import { useStore } from '../store';
 import type { SecretName, Settings } from '../types';
 import { DEFAULT_SETTINGS, emptyProject } from '../types';
 import { Field, TextInput } from '../ui';
-import { downloadBackup, fetchBackendStatus, importBackupFile } from '../lib/api';
-import type { BackendStatus, Effort, LlmBackend } from '../lib/llmTypes';
+import { downloadBackup, fetchBackendStatus, fetchComfyStatus, importBackupFile } from '../lib/api';
+import type { BackendStatus, ComfyStatus, Effort, LlmBackend } from '../lib/llmTypes';
 import { LOCALES, t, type LocaleSetting } from '../i18n';
 
 const BACKENDS: LlmBackend[] = ['claude-cli', 'anthropic', 'fal'];
 const EFFORTS: Effort[] = ['low', 'medium', 'high', 'xhigh', 'max'];
 
 const usd = (n: number, digits = 2) => `$${n.toFixed(digits)}`;
+
+/** Connection and model check of the local ComfyUI (settings are saved before the check runs). */
+function ComfyStatusLine() {
+  const [status, setStatus] = useState<ComfyStatus | null | undefined>(undefined);
+  const load = () => {
+    setStatus(undefined);
+    fetchComfyStatus().then(setStatus);
+  };
+  useEffect(load, []);
+  let kind: 'ok' | 'bad' | 'neutral' = 'neutral';
+  let text = t('settings.status.checking');
+  if (status === null) {
+    kind = 'bad';
+    text = t('settings.status.unreachable');
+  } else if (status && !status.reachable) {
+    kind = 'bad';
+    text = t('settings.comfy.unreachable', { url: status.url });
+  } else if (status && status.missing.length) {
+    kind = 'bad';
+    text = t('settings.comfy.missing', { files: status.missing.join(', ') });
+  } else if (status) {
+    kind = 'ok';
+    text = t('settings.comfy.ready', { url: status.url, gpu: status.gpu ?? '?' });
+  }
+  return (
+    <div className={`status-line ${kind}`}>
+      <span className="status-dot" />
+      <span className="status-text">{text}</span>
+      <button className="tiny ghost" onClick={load}>
+        {t('settings.status.recheck')}
+      </button>
+    </div>
+  );
+}
 
 function EffortField({ value, onChange }: { value: Effort; onChange: (e: Effort) => void }) {
   return (
@@ -42,43 +76,43 @@ function SecretField({ name, label, hint, placeholder }: { name: SecretName; lab
         <div className="secret-state">{t('settings.secrets.fromEnv', { hint: st.hint ?? '' })}</div>
       ) : (
         <div className="row tight">
-          <input
-            type="password"
-            value={value}
-            onChange={(e) => setValue(e.target.value)}
-            placeholder={st.set ? t('settings.secrets.stored', { hint: st.hint ?? '' }) : placeholder}
-            autoComplete="off"
-          />
-          <button className="secret-btn" disabled={!value.trim()} onClick={() => save(value)}>
-            {t('settings.secrets.save')}
-          </button>
-          {st.set && (
-            <button className="ghost danger secret-btn" onClick={() => save('')}>
-              {t('settings.secrets.remove')}
-            </button>
+              <input
+                type="password"
+                value={value}
+                onChange={(e) => setValue(e.target.value)}
+                placeholder={st.set ? t('settings.secrets.stored', { hint: st.hint ?? '' }) : placeholder}
+                autoComplete="off"
+              />
+              <button className="secret-btn" disabled={!value.trim()} onClick={() => save(value)}>
+                {t('settings.secrets.save')}
+              </button>
+              {st.set && (
+                <button className="ghost danger secret-btn" onClick={() => save('')}>
+                  {t('settings.secrets.remove')}
+                </button>
+              )}
+            </div>
           )}
-        </div>
-      )}
-    </Field>
-  );
-}
+        </Field>
+      );
+    }
 
-function McpSection() {
-  const { toast } = useStore();
-  const command = `claude mcp add --transport http manga-studio ${window.location.origin}/mcp`;
-  return (
-    <>
-      <h3>{t('settings.mcp.title')}</h3>
-      <p className="hint">{t('settings.mcp.hint')}</p>
-      <div className="command-line">
-        <code>{command}</code>
-        <button
-          className="tiny ghost"
-          onClick={() => navigator.clipboard.writeText(command).then(() => toast(t('settings.mcp.copied')), () => undefined)}
-        >
-          {t('settings.mcp.copy')}
-        </button>
-      </div>
+    function McpSection() {
+      const { toast } = useStore();
+      const command = `claude mcp add --transport http manga-studio ${window.location.origin}/mcp`;
+      return (
+        <>
+          <h3>{t('settings.mcp.title')}</h3>
+          <p className="hint">{t('settings.mcp.hint')}</p>
+          <div className="command-line">
+            <code>{command}</code>
+            <button
+              className="tiny ghost"
+              onClick={() => navigator.clipboard.writeText(command).then(() => toast(t('settings.mcp.copied')), () => undefined)}
+            >
+              {t('settings.mcp.copy')}
+            </button>
+          </div>
     </>
   );
 }
@@ -216,35 +250,71 @@ export function SettingsView() {
 
       <h3>{t('settings.images.title')}</h3>
       <div className="row">
-        <Field label={t('settings.images.textToImage')}>
-          <TextInput value={settings.textToImageModel} onChange={(v) => set({ textToImageModel: v })} />
-        </Field>
-        <Field label={t('settings.images.edit')}>
-          <TextInput value={settings.editModel} onChange={(v) => set({ editModel: v })} />
-        </Field>
-      </div>
-      <p className="hint">{withCodeParams(t('settings.images.endpointHint'), ['prompt', 'image_urls', 'aspect_ratio', 'num_images'])}</p>
-      <div className="row">
-        <Field label={t('settings.images.resolution')}>
-          <select value={settings.resolution} onChange={(e) => set({ resolution: e.target.value as Settings['resolution'] })}>
-            <option value="0.5K">{t('settings.images.res05')}</option>
-            <option value="1K">{t('settings.images.res1')}</option>
-            <option value="2K">{t('settings.images.res2')}</option>
+        <Field label={t('settings.images.backend')}>
+          <select value={settings.imageBackend} onChange={(e) => set({ imageBackend: e.target.value as Settings['imageBackend'] })}>
+            <option value="fal">{t('settings.images.backends.fal')}</option>
+            <option value="comfyui">{t('settings.images.backends.comfyui')}</option>
           </select>
         </Field>
-        <Field label={t('settings.images.pricePerImage')} hint={t('settings.images.pricePerImageHint')}>
-          <input type="number" step="0.005" value={settings.costPerImage} onChange={(e) => set({ costPerImage: Number(e.target.value) })} />
-        </Field>
       </div>
-      <div className="row">
-        <Field label={t('settings.images.sketchModel')}>
-          <TextInput value={settings.sketchModel} onChange={(v) => set({ sketchModel: v })} />
-        </Field>
-        <Field label={t('settings.images.pricePerSketch')}>
-          <input type="number" step="0.001" value={settings.costPerSketch} onChange={(e) => set({ costPerSketch: Number(e.target.value) })} />
-        </Field>
-      </div>
-      <p className="hint">{withCodeParams(t('settings.images.sketchModelHint'), ['prompt', 'image_size', 'num_images'])}</p>
+      {settings.imageBackend === 'comfyui' ? (
+        <>
+          <ComfyStatusLine />
+          <div className="row">
+            <Field label={t('settings.comfy.url')} hint={t('settings.comfy.urlHint')}>
+              <TextInput value={settings.comfyUrl} onChange={(v) => set({ comfyUrl: v })} placeholder="http://127.0.0.1:8188" />
+            </Field>
+            <Field label={t('settings.comfy.steps')}>
+              <input type="number" min={1} max={50} value={settings.comfySteps} onChange={(e) => set({ comfySteps: Number(e.target.value) })} />
+            </Field>
+          </div>
+          <div className="row">
+            <Field label={t('settings.comfy.unet')}>
+              <TextInput value={settings.comfyUnet} onChange={(v) => set({ comfyUnet: v })} />
+            </Field>
+            <Field label={t('settings.comfy.clip')}>
+              <TextInput value={settings.comfyClip} onChange={(v) => set({ comfyClip: v })} />
+            </Field>
+            <Field label={t('settings.comfy.vae')}>
+              <TextInput value={settings.comfyVae} onChange={(v) => set({ comfyVae: v })} />
+            </Field>
+          </div>
+          <p className="hint">{t('settings.comfy.hint')}</p>
+        </>
+      ) : (
+        <>
+          <div className="row">
+            <Field label={t('settings.images.textToImage')}>
+              <TextInput value={settings.textToImageModel} onChange={(v) => set({ textToImageModel: v })} />
+            </Field>
+            <Field label={t('settings.images.edit')}>
+              <TextInput value={settings.editModel} onChange={(v) => set({ editModel: v })} />
+            </Field>
+          </div>
+          <p className="hint">{withCodeParams(t('settings.images.endpointHint'), ['prompt', 'image_urls', 'aspect_ratio', 'num_images'])}</p>
+          <div className="row">
+            <Field label={t('settings.images.resolution')}>
+              <select value={settings.resolution} onChange={(e) => set({ resolution: e.target.value as Settings['resolution'] })}>
+                <option value="0.5K">{t('settings.images.res05')}</option>
+                <option value="1K">{t('settings.images.res1')}</option>
+                <option value="2K">{t('settings.images.res2')}</option>
+              </select>
+            </Field>
+            <Field label={t('settings.images.pricePerImage')} hint={t('settings.images.pricePerImageHint')}>
+              <input type="number" step="0.005" value={settings.costPerImage} onChange={(e) => set({ costPerImage: Number(e.target.value) })} />
+            </Field>
+          </div>
+          <div className="row">
+            <Field label={t('settings.images.sketchModel')}>
+              <TextInput value={settings.sketchModel} onChange={(v) => set({ sketchModel: v })} />
+            </Field>
+            <Field label={t('settings.images.pricePerSketch')}>
+              <input type="number" step="0.001" value={settings.costPerSketch} onChange={(e) => set({ costPerSketch: Number(e.target.value) })} />
+            </Field>
+          </div>
+          <p className="hint">{withCodeParams(t('settings.images.sketchModelHint'), ['prompt', 'image_size', 'num_images'])}</p>
+        </>
+      )}
       <div className="row">
         <Field label={t('settings.images.readingDirection')}>
           <select value={settings.readingDirection} onChange={(e) => set({ readingDirection: e.target.value as Settings['readingDirection'] })}>

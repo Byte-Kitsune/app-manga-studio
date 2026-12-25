@@ -74,6 +74,11 @@ export function migrateProject(raw: unknown): Project {
     // v7: optional speaker markers on panels (Panel.speakerPos) – nothing to convert.
     p.version = 7;
   }
+  if (p.version === 7) {
+    // v8: short art style for local image models (story.localArtStyle); empty falls back to artStyle.
+    p.story = { ...p.story, localArtStyle: p.story.localArtStyle ?? '' };
+    p.version = 8;
+  }
   p.story.language ||= 'English';
   return p as Project;
 }

@@ -7,6 +7,7 @@ import type { GenerateRequest, GenerateResponse, GenerateTarget } from '../src/l
 import { attachImages, attachSketch, buildImageJob, buildSketchJob } from '../src/lib/imageJobs.ts';
 import { LOCALES, setLocale, type Locale } from '../src/i18n/index.ts';
 import { HttpError } from './errors.ts';
+import { runComfyImageJob, runComfySketchJob } from './comfy.ts';
 import { runImageJob, runSketchJob } from './fal.ts';
 import { getSettings, mutateProject, requireProject } from './storage.ts';
 
@@ -29,15 +30,16 @@ export async function generateImages(req: GenerateRequest, source: string): Prom
   const project = await requireProject();
   // Notes and cost labels are user-facing; build them in the caller's UI language.
   setLocale(req.locale && req.locale in LOCALES ? (req.locale as Locale) : 'en');
+  const settings = await getSettings();
+  const local = (req.backend ?? settings.imageBackend) === 'comfyui';
   let job;
   try {
-    job = buildImageJob(project, target, req.refineInstruction?.trim() || undefined);
+    job = buildImageJob(project, target, req.refineInstruction?.trim() || undefined, local ? 'klein' : 'nano');
   } catch (e) {
     throw new HttpError(400, e instanceof Error ? e.message : String(e));
   }
 
-  const settings = await getSettings();
-  const { images, cost } = await runImageJob(job, req.numImages ?? 1, settings);
+  const { images, cost } = await (local ? runComfyImageJob : runImageJob)(job, req.numImages ?? 1, settings);
 
   const { revision, result: attached } = await mutateProject((d) => {
     const ok = attachImages(d, target, images);
@@ -59,7 +61,9 @@ async function generateSketch(req: GenerateRequest, source: string): Promise<Gen
   } catch (e) {
     throw new HttpError(400, e instanceof Error ? e.message : String(e));
   }
-  const { image, cost } = await runSketchJob(job, await getSettings());
+  const settings = await getSettings();
+  const local = (req.backend ?? settings.imageBackend) === 'comfyui';
+  const { image, cost } = await (local ? runComfySketchJob : runSketchJob)(job, settings);
   const { revision, result: attached } = await mutateProject((d) => {
     const ok = attachSketch(d, req.chapterId, req.panelId, image);
     if (ok && cost) d.costs.push({ at: Date.now(), kind: 'image', usd: cost, label: job.costLabel });

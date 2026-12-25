@@ -50,7 +50,10 @@ How to work with it:
   never sent to the image model – only the corrected descriptions are.
 - Panels: 1–3 characters each, describe only what is visible. Never put text into image descriptions – dialogue, SFX and
   system windows are rendered by the app. Shots: ${SHOTS.map((s) => s.id).join(', ')}.
-- Image generation costs real money (≈ $0.08 per image at 1K) – generate one image unless asked otherwise.
+- Image backends (settings.imageBackend, override per call with backend): "fal" = Nano Banana, costs real money
+  (≈ $0.08 per image at 1K) – generate one image unless asked otherwise. "comfyui" = local FLUX 3 Klein, free and fast,
+  but it draws every word literally: it gets a short prompt with story.localArtStyle (keep that free of mood phrases).
+  Local images carry "FLUX 3 Klein (local, seed …)" in their note.
 - The user may have the app open at the same time; your changes appear there live.`;
 
 // ---------------------------------------------------------------- helpers
@@ -251,6 +254,10 @@ const statusFieldInput = z.object({
 
 const count = z.number().int().min(1).max(4).default(1).describe('Number of images to generate (each costs money)');
 const preview = z.boolean().default(true).describe('Return the generated images so you can look at them');
+const backend = z
+  .enum(['fal', 'comfyui'])
+  .optional()
+  .describe('Overrides the image backend from the settings: fal = Nano Banana (paid), comfyui = local ComfyUI with FLUX 3 Klein (free, short literal prompts)');
 
 // ---------------------------------------------------------------- server
 
@@ -322,6 +329,10 @@ function createServer(): McpServer {
         genre: z.string().optional(),
         tone: z.string().optional(),
         artStyle: z.string().optional().describe('Goes into every image prompt'),
+        localArtStyle: z
+          .string()
+          .optional()
+          .describe('Short, literal art style for the local FLUX 3 Klein backend (it draws every word, so no mood or "in action moments" phrases); empty = artStyle'),
         arcNotes: z.string().optional().describe('Rough story arc, turning points, ending'),
         format: z.enum(['webtoon', 'pages']).optional().describe('webtoon = vertical scroll strip per chapter, pages = printed-style pages'),
         palette: z.enum(['bw', 'color']).optional().describe('bw = black and white, color = full colour images'),
@@ -645,19 +656,20 @@ function createServer(): McpServer {
     {
       description:
         'Generate a character sheet (turnaround + expressions, 16:9, in the project palette) from the character fields – or for one of its variants (variantId; the base sheet is used as reference) – or refine the main sheet with refineInstruction. New sheets become the main sheet only if none exists yet.',
-      inputSchema: { characterId: z.string(), variantId: z.string().optional(), count, refineInstruction: z.string().optional(), preview },
+      inputSchema: { characterId: z.string(), variantId: z.string().optional(), count, refineInstruction: z.string().optional(), preview, backend },
     },
-    async ({ characterId, variantId, count: n, refineInstruction, preview: show }) =>
-      generate({ kind: 'character', characterId, variantId, numImages: n, refineInstruction }, show),
+    async ({ characterId, variantId, count: n, refineInstruction, preview: show, backend: b }) =>
+      generate({ kind: 'character', characterId, variantId, numImages: n, refineInstruction, backend: b }, show),
   );
 
   server.registerTool(
     'generate_world_image',
     {
       description: 'Generate a reference image for a world entry (location, object, creature, …) or one of its variants (variantId; the base image is used as reference so the design stays the same).',
-      inputSchema: { worldEntryId: z.string(), variantId: z.string().optional(), count, preview },
+      inputSchema: { worldEntryId: z.string(), variantId: z.string().optional(), count, preview, backend },
     },
-    async ({ worldEntryId, variantId, count: n, preview: show }) => generate({ kind: 'world', worldId: worldEntryId, variantId, numImages: n }, show),
+    async ({ worldEntryId, variantId, count: n, preview: show, backend: b }) =>
+      generate({ kind: 'world', worldId: worldEntryId, variantId, numImages: n, backend: b }, show),
   );
 
   server.registerTool(
@@ -665,10 +677,10 @@ function createServer(): McpServer {
     {
       description:
         "Generate the image for a panel using the characters' main sheets, the location image and (optionally) the previous panel as references; or refine the selected image with refineInstruction. The newest image becomes the selected one.",
-      inputSchema: { chapterId: z.string(), panelId: z.string(), count, refineInstruction: z.string().optional(), preview },
+      inputSchema: { chapterId: z.string(), panelId: z.string(), count, refineInstruction: z.string().optional(), preview, backend },
     },
-    async ({ chapterId, panelId, count: n, refineInstruction, preview: show }) =>
-      generate({ kind: 'panel', chapterId, panelId, numImages: n, refineInstruction }, show),
+    async ({ chapterId, panelId, count: n, refineInstruction, preview: show, backend: b }) =>
+      generate({ kind: 'panel', chapterId, panelId, numImages: n, refineInstruction, backend: b }, show),
   );
 
   server.registerTool(
@@ -681,9 +693,10 @@ function createServer(): McpServer {
         pageId: z.string().optional(),
         panelIds: z.array(z.string()).optional().describe('Sketch exactly these panels (overrides pageId and the default filter)'),
         redo: z.boolean().optional().describe('Also re-sketch panels that already have an up-to-date sketch or image'),
+        backend,
       },
     },
-    async ({ chapterId, pageId, panelIds, redo }) => {
+    async ({ chapterId, pageId, panelIds, redo, backend: b }) => {
       const ch = chapterOf(await requireProject(), chapterId);
       const pages = pageId ? ch.pages.filter((pg) => pg.id === pageId) : ch.pages;
       const all = pages.flatMap((pg) => pg.panels).filter((pn) => needsImage(pn) && pn.description.trim());
@@ -698,7 +711,7 @@ function createServer(): McpServer {
         await Promise.all(
           targets.slice(i, i + 4).map(async (pn) => {
             try {
-              const r = await generateImages({ kind: 'panel', chapterId, panelId: pn.id, sketch: true, locale: 'en' }, SOURCE);
+              const r = await generateImages({ kind: 'panel', chapterId, panelId: pn.id, sketch: true, backend: b, locale: 'en' }, SOURCE);
               done.push({ panelId: pn.id, sketchImageId: r.images[0].id });
               cost += r.cost;
             } catch (e) {
@@ -718,9 +731,9 @@ function createServer(): McpServer {
     {
       description:
         'Generate images for all panels of a chapter (or one page) that have no image yet or are outdated, one after another so continuity references work. Can take several minutes and costs money per panel.',
-      inputSchema: { chapterId: z.string(), pageId: z.string().optional() },
+      inputSchema: { chapterId: z.string(), pageId: z.string().optional(), backend },
     },
-    async ({ chapterId, pageId }) => {
+    async ({ chapterId, pageId, backend: b }) => {
       const ch = chapterOf(await requireProject(), chapterId);
       const pages = pageId ? ch.pages.filter((pg) => pg.id === pageId) : ch.pages;
       const targets = pages.flatMap((pg) => pg.panels.filter((pn) => needsImage(pn) && (!pn.selectedImageId || pn.imageStale) && pn.description.trim()).map((pn) => pn.id));
@@ -728,7 +741,7 @@ function createServer(): McpServer {
       let cost = 0;
       for (const panelId of targets) {
         try {
-          const r = await generateImages({ kind: 'panel', chapterId, panelId, numImages: 1, locale: 'en' }, SOURCE);
+          const r = await generateImages({ kind: 'panel', chapterId, panelId, numImages: 1, backend: b, locale: 'en' }, SOURCE);
           done.push(panelId);
           cost += r.cost;
         } catch (e) {

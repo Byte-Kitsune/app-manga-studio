@@ -100,6 +100,9 @@ export function StoryView({ openChapter }: { openChapter: (id: string) => void }
           <Field label={t('story.bible.artStyle')} hint={t('story.bible.artStyleHint')}>
             <TextArea value={s.artStyle} onChange={(v) => set({ artStyle: v })} rows={4} />
           </Field>
+          <Field label={t('story.bible.localArtStyle')} hint={t('story.bible.localArtStyleHint')}>
+            <TextArea value={s.localArtStyle} onChange={(v) => set({ localArtStyle: v })} rows={3} />
+          </Field>
           <StyleRefs />
           <ArcsEditor />
         </div>

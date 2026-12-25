@@ -21,6 +21,8 @@ export const story = {
     arcHint: 'turning points, ending – as far as known',
     artStyle: 'Art style',
     artStyleHint: 'goes into every image prompt',
+    localArtStyle: 'Short art style (local model)',
+    localArtStyleHint: 'for FLUX 3 Klein via ComfyUI: literal look only, no mood or "in action scenes" phrases – empty = art style',
   },
   style: {
     title: 'Style references',

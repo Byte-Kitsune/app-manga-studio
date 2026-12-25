@@ -7,7 +7,7 @@ export const settings = {
 
   storyAi: {
     title: 'Story AI',
-    hint: 'Text (chapter drafts, impact check, fleshing out characters/world). Images always go through fal.ai.',
+    hint: 'Text (chapter drafts, impact check, fleshing out characters/world). Images are set up below under image models.',
     backends: {
       'claude-cli': { label: 'Claude CLI', sub: 'your own Claude subscription, logged in locally' },
       anthropic: { label: 'Claude API', sub: 'Anthropic API key, billed per token' },
@@ -66,6 +66,24 @@ export const settings = {
     safety: 'Safety tolerance',
     safetyHint: '1 = strict, 6 = permissive',
     resetModels: 'Reset models to defaults',
+    backend: 'Image backend',
+    backends: {
+      fal: 'fal.ai – Nano Banana (paid)',
+      comfyui: 'ComfyUI local – FLUX 3 Klein (free)',
+    },
+  },
+
+  comfy: {
+    url: 'ComfyUI address',
+    urlHint: 'empty = COMFY_URL or http://127.0.0.1:8188',
+    steps: 'Steps',
+    unet: 'Diffusion model',
+    clip: 'Text encoder',
+    vae: 'VAE',
+    hint: 'Images and sketches run on your own GPU and cost nothing. FLUX 3 Klein gets a short prompt with the short art style from the story bible. In Docker, start the app with compose.comfy.yaml so it can reach ComfyUI on this machine.',
+    ready: 'ComfyUI ready at {url} ({gpu}).',
+    unreachable: 'ComfyUI not reachable at {url}.',
+    missing: 'ComfyUI is missing model files: {files}',
   },
 
   costs: {

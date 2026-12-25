@@ -1,7 +1,7 @@
 /**
  * Shared types for the backend API. Imported by the app (src/) and the Node server (server/).
  */
-import type { GenerationSettings, ImageRef, Project, SecretName, SecretStatus } from '../types';
+import type { GenerationSettings, ImageBackend, ImageRef, Project, SecretName, SecretStatus } from '../types';
 
 /** Where the story AI runs. All backends are called through the server (`POST /api/llm`). */
 export type LlmBackend = 'fal' | 'anthropic' | 'claude-cli';
@@ -82,10 +82,22 @@ export type GenerateRequest = GenerateTarget & {
   refineInstruction?: string;
   /** Panels only: make a cheap rough layout sketch instead of the real image. */
   sketch?: boolean;
+  /** Overrides `settings.imageBackend` for this request. */
+  backend?: ImageBackend;
   /** UI locale for image notes and cost labels. */
   locale?: string;
   clientId?: string;
 };
+
+/** `GET /api/comfy/status`: connection and model check of the local ComfyUI. */
+export interface ComfyStatus {
+  url: string;
+  reachable: boolean;
+  error?: string;
+  /** Model files from the settings that ComfyUI does not have. */
+  missing: string[];
+  gpu?: string;
+}
 
 export interface GenerateResponse {
   images: ImageRef[];

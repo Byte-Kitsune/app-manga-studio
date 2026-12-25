@@ -6,6 +6,7 @@ import type { ImageRef, Project } from '../types';
 import { uid } from '../types';
 import type {
   BackendStatus,
+  ComfyStatus,
   GenerateRequest,
   GenerateResponse,
   ProjectEnvelope,
@@ -75,6 +76,14 @@ export const updateServerSettings = (update: SettingsUpdate) => request<Settings
 export async function fetchBackendStatus(): Promise<BackendStatus | null> {
   try {
     return await request<BackendStatus>('/api/status');
+  } catch {
+    return null;
+  }
+}
+
+export async function fetchComfyStatus(): Promise<ComfyStatus | null> {
+  try {
+    return await request<ComfyStatus>('/api/comfy/status');
   } catch {
     return null;
   }
