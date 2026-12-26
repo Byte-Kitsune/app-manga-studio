@@ -103,26 +103,43 @@ export const thumbUrl = (img: ImageRef): string => img.remoteUrl ?? `/api/images
 /** Most recently used full images; older ones are dropped so long chapters do not fill the memory. */
 const elementCache = new Map<string, Promise<HTMLImageElement | null>>();
 const MAX_ELEMENTS = 80;
+/** Waiting times before a failed image is requested again. */
+const RETRY_DELAYS = [300, 1000, 3000];
 
-/** Loads an image as an HTMLImageElement (for canvas rendering). */
+const loadOnce = (url: string) =>
+  new Promise<HTMLImageElement | null>((resolve) => {
+    const el = new Image();
+    el.crossOrigin = 'anonymous';
+    el.onload = () => resolve(el);
+    el.onerror = () => resolve(null);
+    el.src = url;
+  });
+
+async function loadWithRetry(img: ImageRef): Promise<HTMLImageElement | null> {
+  const url = await imageUrl(img);
+  if (!url) return null;
+  let el = await loadOnce(url);
+  for (const delay of RETRY_DELAYS) {
+    if (el) break;
+    await new Promise((r) => setTimeout(r, delay));
+    el = await loadOnce(url);
+  }
+  return el;
+}
+
+/** Loads an image as an HTMLImageElement (for canvas rendering). A failure is never remembered, so the next call tries again. */
 export function imageElement(img: ImageRef): Promise<HTMLImageElement | null> {
   let p = elementCache.get(img.id);
   if (p) {
     elementCache.delete(img.id);
     elementCache.set(img.id, p);
   } else {
-    p = imageUrl(img).then(
-      (url) =>
-        new Promise<HTMLImageElement | null>((resolve) => {
-          if (!url) return resolve(null);
-          const el = new Image();
-          el.crossOrigin = 'anonymous';
-          el.onload = () => resolve(el);
-          el.onerror = () => resolve(null);
-          el.src = url;
-        }),
-    );
-    elementCache.set(img.id, p);
+    const job = loadWithRetry(img);
+    p = job;
+    elementCache.set(img.id, job);
+    void job.then((el) => {
+      if (!el && elementCache.get(img.id) === job) elementCache.delete(img.id);
+    });
     if (elementCache.size > MAX_ELEMENTS) elementCache.delete(elementCache.keys().next().value!);
   }
   return p;

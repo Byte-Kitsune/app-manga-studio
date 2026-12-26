@@ -55,12 +55,17 @@ function ghostSpot(index: number, count: number): { x: number; y: number } {
   return { x: (index + 1) / (count + 1), y: 0.45 };
 }
 
-export async function loadPageImages(page: Page): Promise<Map<string, HTMLImageElement | null>> {
-  const map = new Map<string, HTMLImageElement | null>();
+export type PageImages = Map<string, HTMLImageElement | null>;
+
+/** Loads the images of all panels; `onProgress` gets a copy of the map after each one. */
+export async function loadPageImages(page: Page, onProgress?: (images: PageImages) => void): Promise<PageImages> {
+  const map: PageImages = new Map();
   await Promise.all(
     page.panels.map(async (pn) => {
       const img = pn.images.find((i) => i.id === pn.selectedImageId) ?? pn.sketch;
-      if (img) map.set(img.id, await imageElement(img));
+      if (!img) return;
+      map.set(img.id, await imageElement(img));
+      onProgress?.(new Map(map));
     }),
   );
   return map;

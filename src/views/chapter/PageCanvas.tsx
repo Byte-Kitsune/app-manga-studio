@@ -1,8 +1,9 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type { ComicFormat, Page, Project } from '../../types';
 import { PAGE_H, PAGE_W, panelAt } from '../../lib/layouts';
-import { ensureFonts, loadPageImages, renderPage, renderStrip, type RenderResult } from '../../lib/render';
+import { ensureFonts, renderPage, renderStrip, type RenderResult } from '../../lib/render';
 import { STRIP_W, stripGeometry } from '../../lib/strip';
+import { pageContext, usePageImages, useRedraw } from '../pageDrawing';
 
 interface Props {
   project: Project;
@@ -19,7 +20,7 @@ interface Props {
 
 export function PageCanvas({ project, page, dir, format, selectedPanelId, onSelectPanel, onMoveBubble, onMoveMarker }: Props) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
-  const [images, setImages] = useState<Map<string, HTMLImageElement | null>>(new Map());
+  const images = usePageImages(page);
   const [fontsReady, setFontsReady] = useState(false);
   const hits = useRef<RenderResult | null>(null);
   const override = useRef(new Map<string, { x: number; y: number }>());
@@ -27,26 +28,16 @@ export function PageCanvas({ project, page, dir, format, selectedPanelId, onSele
   const markerDrag = useRef<{ key: string; characterId: string; panelIndex: number } | null>(null);
   const overrideMarkers = useRef(new Map<string, { x: number; y: number }>());
 
-  const imageKey = page.panels.map((p) => p.selectedImageId ?? p.sketch?.id ?? '-').join(',');
-
   useEffect(() => {
     ensureFonts().then(() => setFontsReady(true));
   }, []);
-
-  useEffect(() => {
-    let alive = true;
-    loadPageImages(page).then((m) => alive && setImages(m));
-    return () => {
-      alive = false;
-    };
-  }, [imageKey]);
 
   const strip = format === 'webtoon';
   const width = strip ? STRIP_W : PAGE_W;
   const height = strip ? stripGeometry(page.panels).height : PAGE_H;
 
   const draw = () => {
-    const ctx = canvasRef.current?.getContext('2d');
+    const ctx = pageContext(canvasRef.current);
     if (!ctx) return;
     const opts = { editorMarks: true, selectedPanelId, overridePos: override.current, overrideMarkers: overrideMarkers.current };
     hits.current = strip ? renderStrip(ctx, project, page, images, opts) : renderPage(ctx, project, page, images, { ...opts, dir });
@@ -54,6 +45,10 @@ export function PageCanvas({ project, page, dir, format, selectedPanelId, onSele
 
   // The renderer reads only the story settings and the characters besides the page itself.
   useEffect(draw, [project.story, project.characters, page, images, dir, strip, height, selectedPanelId, fontsReady]);
+  const latestDraw = useRef(draw);
+  latestDraw.current = draw;
+  const redraw = useCallback(() => latestDraw.current(), []);
+  useRedraw(canvasRef, redraw);
 
   const toPage = (e: React.PointerEvent) => {
     const r = canvasRef.current!.getBoundingClientRect();

@@ -496,9 +496,12 @@ export function kleinWorldPrompt(p: Project, w: WorldEntry, look: WorldLook, bas
   const subject =
     w.kind === 'location'
       ? `Background art of an empty place for ${comicKind(p)}, one single continuous view filling the whole canvas: ${visual}`
-      : w.kind === 'creature' || w.kind === 'people'
-        ? `Reference sheet for ${comicKind(p)}, front and side view on a plain white background: ${visual}`
-        : `One single object for ${comicKind(p)}, shown large in clear side view on a plain white background, the object alone: ${visual}`;
+      : w.kind === 'creature'
+        ? // One view only: asked for two, Klein merges them into a two-headed animal.
+          `One single creature for ${comicKind(p)}, full body, three-quarter view from the front, standing alone in the middle of a plain white background: ${visual}`
+        : w.kind === 'people'
+          ? `Reference sheet for ${comicKind(p)}, front and side view on a plain white background: ${visual}`
+          : `One single object for ${comicKind(p)}, shown large in clear side view on a plain white background, the object alone: ${visual}`;
   const lines = [subject];
   if (look.variant && baseRef) lines.push(`Keep the design, shape and proportions of <ref_image_${baseRef - 1}>; change only what this description says.`);
   lines.push('Art style: polished anime background art – crisp clean lineart, flat cel shading with hard-edged shadow shapes, smooth colour areas, few details.');
